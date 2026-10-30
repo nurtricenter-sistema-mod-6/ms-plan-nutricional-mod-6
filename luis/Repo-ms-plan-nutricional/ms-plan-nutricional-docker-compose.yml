@@ -1,0 +1,74 @@
+
+# ms-plan-nutricional: base de datos + API.
+#
+# Requisito: la infraestructura del grupo (Consul, RabbitMQ, api-gateway) levantada antes,
+# porque crea la red nurtricenter_net:
+#   cd ../../ms-api-gateway && docker compose up -d --build   (o el sistema completo: docker-compose.sistema.yml)
+#
+# Levantar:
+#   docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build
+#
+# Solo la BD (para correr la API en el host con `uv run fastapi dev main.py`):
+#   docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db
+#
+# Si la BD ya existía antes de la mensajería, aplicar una vez:
+#   docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/001_mensajeria.sql
+
+services:
+  plan_nutricional_db:
+    image: postgres:15
+    container_name: plan_nutricional_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: db_plan_nutricional
+    ports:
+      - "5434:5432"   # 5434 en el host — no colisiona con catering_db (5433) ni con nurtricenter_db (5432)
+    volumes:
+      - plan_nutricional_postgres_data:/var/lib/postgresql/data
+      - ./bd-ms-plan-nutricional.sql:/docker-entrypoint-initdb.d/bd-ms-plan-nutricional.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d db_plan_nutricional"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks: [nurtricenter_net]
+
+  plan_nutricional_api:
+    build: .
+    image: betonavarro/ms-plan-nutricional:2.0.0
+    container_name: plan_nutricional_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:password@plan_nutricional_db:5432/db_plan_nutricional
+      APP_ENV: docker
+      SERVICIO_NOMBRE: ms-plan-nutricional
+      SERVICIO_PUERTO: 8000
+      CONSUL_URL: http://consul:8500
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      AUTH_HABILITADA: "true"
+      JWT_SECRET: ${JWT_SECRET:-nurtricenter-secreto-compartido-2026}
+      JWT_ISSUER: ${JWT_ISSUER:-nurtricenter-gateway}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nurtricenter-api}
+    ports:
+      - "8010:8000"   # acceso directo solo para depurar; el camino normal es el api-gateway (localhost:5000/plan-nutricional)
+    depends_on:
+      plan_nutricional_db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [nurtricenter_net]
+
+volumes:
+  plan_nutricional_postgres_data:
+    name: plan_nutricional_postgres_data
+    driver: local
+
+networks:
+  nurtricenter_net:
+    external: true
+    name: nurtricenter_net

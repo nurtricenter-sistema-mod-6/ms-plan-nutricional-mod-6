@@ -1,0 +1,56 @@
+# ms-pacientes-evaluacion (BC1: Pacientes + Evaluación y Seguimiento) con su propia base SQL Server.
+# Requiere la infraestructura del grupo (Consul, RabbitMQ, API Gateway) en la red nurtricenter_net:
+#   cd ../../ms-api-gateway && docker compose up -d --build
+# Luego:  docker compose up -d --build
+# El sistema completo se levanta desde ms-api-gateway/docker-compose.sistema.yml.
+name: ms-pacientes-evaluacion
+
+services:
+  pacientes_db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${PACIENTES_DB_PASSWORD:-Dev2026Pass!}
+      MSSQL_MEMORY_LIMIT_MB: "1024"
+    ports:
+      - "1433:1433"
+    volumes:
+      - pacientes_sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - nurtricenter_net
+
+  pacientes_api:
+    build: .
+    image: nurtricenter/ms-pacientes-evaluacion:2.0.0
+    restart: on-failure
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__PacientesConnection: Server=pacientes_db,1433;Database=NurTricenterPacientes;User Id=sa;Password=${PACIENTES_DB_PASSWORD:-Dev2026Pass!};TrustServerCertificate=True
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:-guest}
+      Jwt__Secret: ${JWT_SECRET:-nurtricenter-secreto-compartido-2026}
+      ServiceDiscovery__ServiceDiscoveryAddress: http://consul:8500
+      ServiceDiscovery__Host: ""
+      ServiceDiscovery__Port: "8080"
+      ServiceDiscovery__ServiceId: pacientes
+    ports:
+      - "5144:8080"
+    depends_on:
+      pacientes_db:
+        condition: service_healthy
+    networks:
+      - nurtricenter_net
+
+volumes:
+  pacientes_sqlserver_data:
+
+networks:
+  nurtricenter_net:
+    external: true

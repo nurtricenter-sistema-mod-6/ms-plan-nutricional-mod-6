@@ -1,0 +1,7 @@
+Requerimientos
+- Implementación de una API Gateway para comunicar microservicios al exterior
+- Implementar Service Discovery para el registro y descrubrimiento de los microservicios
+- Integración de los microservicios desarrollados en el diplomado
+- Implementar seguridad a los endpoints del sistema
+- Implementación del Patron Transactional Outbox
+- La comunicación interna de los microservicios debe estar implementada de manera asíncrona haciendo uso de un Broker (salvo algun caso con un motivo aceptable)

@@ -1,0 +1,44 @@
+# ---- .NET ----
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+
+# ---- Python ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Node ----
+node_modules/
+playwright-report/
+test-results/
+
+# ---- Reportes de cobertura generados ----
+htmlcov*/
+coverage*.xml
+.coverage
+.coverage.*
+**/docs/testing/coverage/
+
+# ---- Entorno / secretos locales ----
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# ---- Herramientas / IDE / SO ----
+.idea/
+.vscode/
+.codegraph/
+*.log
+Thumbs.db
+.DS_Store
+~$*
