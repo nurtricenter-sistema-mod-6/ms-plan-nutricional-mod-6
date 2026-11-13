@@ -31,7 +31,7 @@ from plan_nutricional.domain.model import TipoTiempoComida
 @pytest.fixture
 def plan_con_desayuno(construir_plan):
     """Plan de 15 días con el día 1 y su desayuno ya creados."""
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     return plan
 

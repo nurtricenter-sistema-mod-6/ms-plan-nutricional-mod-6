@@ -33,6 +33,7 @@ from plan_nutricional.domain.model import (
     DuracionPlan,
     EstadoPlan,
     NecesidadNutricional,
+    PlanDia,
     PlanNutricional,
     RecomendacionNutricional,
     TipoTiempoComida,
@@ -56,9 +57,11 @@ class CambioDeEstado(BaseModel):
 # ---------------------------------------------------------------------------
 
 async def _existe_un_plan_activo(session: AsyncSession, params: dict) -> None:
-    """Crea un plan ACTIVO de 15 días con un día, un desayuno y una receta."""
+    """Crea un plan ACTIVO de 15 días (I-P: los días 1..15) con un desayuno y una receta
+    en cada día, para que todos cumplan la forma que pide el contrato."""
+    plan_id = UUID(params["plan_id"])
     plan = PlanNutricional(
-        id=UUID(params["plan_id"]),
+        id=plan_id,
         paciente_id=UUID(params["paciente_id"]),
         fecha_inicio=date(2026, 1, 1),
         fecha_fin=date(2026, 1, 15),
@@ -71,19 +74,19 @@ async def _existe_un_plan_activo(session: AsyncSession, params: dict) -> None:
             carbohidratos=Decimal("250.00"),
         ),
         recomendacion=RecomendacionNutricional("Evitar azúcares refinados"),
-        dias=[],
+        dias=[PlanDia.crear(plan_id=plan_id, numero_dia=numero) for numero in range(1, 16)],
     )
-    plan.agregar_dia(1)
-    plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
-    plan.agregar_receta(
-        1,
-        TipoTiempoComida.DESAYUNO,
-        nombre="Avena con frutas",
-        descripcion="Desayuno alto en fibra",
-        instrucciones="Cocer la avena 5 minutos",
-        cantidad=Decimal("200.00"),
-        unidad="gr",
-    )
+    for numero in range(1, 16):
+        plan.agregar_tiempo_comida(numero, TipoTiempoComida.DESAYUNO)
+        plan.agregar_receta(
+            numero,
+            TipoTiempoComida.DESAYUNO,
+            nombre="Avena con frutas",
+            descripcion="Desayuno alto en fibra",
+            instrucciones="Cocer la avena 5 minutos",
+            cantidad=Decimal("200.00"),
+            unidad="gr",
+        )
     await PlanNutricionalRepositoryImpl(session).guardar(plan)
 
 

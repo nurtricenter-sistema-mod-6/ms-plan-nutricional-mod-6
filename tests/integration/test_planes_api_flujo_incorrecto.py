@@ -4,7 +4,9 @@ Las pruebas unitarias ya comprueban que el dominio lanza la excepción correcta.
 Lo que aquí se verifica es lo que ninguna de ellas puede ver:
 
 1. Que `presentation/api/exception_handlers.py` traduce cada excepción de dominio
-   al **status HTTP y al código `tipo`** que promete el README.
+   al **status HTTP y al `codigo`** del cuerpo común `{codigo, mensaje}` (S19):
+   regla de negocio o entrada inválida 400 (nunca 422), conflicto 409, recurso
+   inexistente 404.
 2. Que tras un error **no queda nada escrito** en la base — es decir, que el
    `rollback` de `get_db_session` funciona de verdad. Es el equivalente
    integrado del `plan_repo_mock.guardar.assert_not_awaited()` de las unitarias.
@@ -30,7 +32,7 @@ async def _crear_plan(cliente, duracion_dias: int = 15) -> str:
 # 404 — recursos que no existen
 # ---------------------------------------------------------------------------
 
-async def test_obtener_plan_inexistente_devuelve_404(cliente):
+async def test_obtener_plan_inexistente_devuelve_404_con_codigo(cliente):
     # Arrange
     plan_id = uuid4()
 
@@ -39,60 +41,42 @@ async def test_obtener_plan_inexistente_devuelve_404(cliente):
 
     # Assert
     assert respuesta.status_code == 404
-    assert "no encontrado" in respuesta.json()["detail"].lower()
+    assert respuesta.json()["codigo"] == "PLAN_NO_ENCONTRADO"
+    assert str(plan_id) in respuesta.json()["mensaje"]
 
 
-async def test_agregar_dia_a_plan_inexistente_devuelve_404(cliente):
+async def test_agregar_tiempo_comida_a_plan_inexistente_devuelve_404(cliente):
     # Arrange
     plan_id = uuid4()
+
+    # Act
+    respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"})
+
+    # Assert
+    assert respuesta.status_code == 404
+    assert respuesta.json()["codigo"] == "PLAN_NO_ENCONTRADO"
+
+
+async def test_agregar_dia_ya_no_existe_como_endpoint_y_devuelve_404(cliente):
+    """D4: el plan nace con sus días; `POST /planes/{id}/dias` se eliminó (no hay ruta)."""
+    # Arrange
+    plan_id = await _crear_plan(cliente)
 
     # Act
     respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
 
     # Assert
     assert respuesta.status_code == 404
-    assert respuesta.json()["tipo"] == "PLAN_NO_ENCONTRADO"
-
-
-async def test_agregar_tiempo_comida_a_dia_inexistente_devuelve_404(cliente):
-    # Arrange
-    plan_id = await _crear_plan(cliente)
-
-    # Act — el día 5 nunca se agregó al plan
-    respuesta = await cliente.post(
-        f"/planes/{plan_id}/dias/5/tiempos", json={"tipo": "CENA"}
-    )
-
-    # Assert
-    assert respuesta.status_code == 404
-    assert respuesta.json()["tipo"] == "DIA_NO_ENCONTRADO"
+    assert respuesta.json()["codigo"] == "RECURSO_NO_ENCONTRADO"
 
 
 # ---------------------------------------------------------------------------
 # 409 — conflictos con el estado actual del agregado
 # ---------------------------------------------------------------------------
 
-async def test_agregar_dia_duplicado_devuelve_409_y_no_lo_persiste(cliente):
+async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cliente):
     # Arrange
     plan_id = await _crear_plan(cliente)
-    await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
-
-    # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
-
-    # Assert
-    assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "DIA_DUPLICADO"
-
-    # El rollback debe haber dejado el plan tal como estaba: un solo día.
-    plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert len(plan["dias"]) == 1
-
-
-async def test_agregar_tiempo_comida_duplicado_devuelve_409(cliente):
-    # Arrange
-    plan_id = await _crear_plan(cliente)
-    await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
     await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
 
     # Act
@@ -102,14 +86,16 @@ async def test_agregar_tiempo_comida_duplicado_devuelve_409(cliente):
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "TIEMPO_COMIDA_DUPLICADO"
+    assert respuesta.json()["codigo"] == "TIEMPO_COMIDA_DUPLICADO"
+
+    plan = (await cliente.get(f"/planes/{plan_id}")).json()
+    assert len(plan["dias"][0]["tiempos_comida"]) == 1
 
 
 async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve_409(cliente):
     """`TiempoComida.agregar_receta` compara nombres en minúsculas."""
     # Arrange
     plan_id = await _crear_plan(cliente)
-    await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
     await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
     receta = {
         "nombre": "Avena con frutas",
@@ -128,27 +114,40 @@ async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "RECETA_DUPLICADA"
+    assert respuesta.json()["codigo"] == "RECETA_DUPLICADA"
 
     # Y en la base sigue habiendo una sola receta.
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert len(plan["dias"][0]["tiempos_comida"][0]["recetas"]) == 1
 
 
-async def test_agregar_dia_a_plan_finalizado_devuelve_409(cliente):
+async def test_agregar_tiempo_comida_a_plan_finalizado_devuelve_409(cliente):
     # Arrange
     plan_id = await _crear_plan(cliente)
     await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevo_estado": "FINALIZADO"})
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
+    respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"})
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "PLAN_NO_MODIFICABLE"
+    assert respuesta.json()["codigo"] == "PLAN_NO_MODIFICABLE"
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert plan["dias"] == []
+    assert plan["dias"][0]["tiempos_comida"] == []
+
+
+async def test_vaciar_un_dia_de_un_plan_cancelado_devuelve_409(cliente):
+    # Arrange
+    plan_id = await _crear_plan(cliente)
+    await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevo_estado": "CANCELADO"})
+
+    # Act
+    respuesta = await cliente.delete(f"/planes/{plan_id}/dias/1")
+
+    # Assert
+    assert respuesta.status_code == 409
+    assert respuesta.json()["codigo"] == "PLAN_NO_MODIFICABLE"
 
 
 async def test_reactivar_un_plan_finalizado_devuelve_409(cliente):
@@ -164,33 +163,45 @@ async def test_reactivar_un_plan_finalizado_devuelve_409(cliente):
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "TRANSICION_ESTADO_INVALIDA"
+    assert respuesta.json()["codigo"] == "TRANSICION_ESTADO_INVALIDA"
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert plan["estado"] == "FINALIZADO"
 
 
 # ---------------------------------------------------------------------------
-# 422 — datos que violan una regla de negocio o el contrato de la API
+# 400 — datos que violan una regla de negocio o el contrato de la API (nunca 422)
 # ---------------------------------------------------------------------------
 
-async def test_agregar_dia_fuera_de_la_duracion_devuelve_422(cliente):
+async def test_agregar_tiempo_comida_fuera_de_la_duracion_devuelve_400(cliente):
     # Arrange
     plan_id = await _crear_plan(cliente, duracion_dias=15)
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 16})
+    respuesta = await cliente.post(f"/planes/{plan_id}/dias/16/tiempos", json={"tipo": "CENA"})
 
     # Assert
-    assert respuesta.status_code == 422
-    assert respuesta.json()["tipo"] == "DIA_FUERA_DE_DURACION"
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "DIA_FUERA_DE_DURACION"
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert plan["dias"] == []
+    assert len(plan["dias"]) == 15
 
 
-async def test_crear_plan_con_duracion_no_permitida_devuelve_422(cliente):
-    """`DuracionPlan` solo admite 15 o 30 días; el ValueError se mapea a 422."""
+async def test_vaciar_un_dia_fuera_de_la_duracion_devuelve_400(cliente):
+    # Arrange
+    plan_id = await _crear_plan(cliente, duracion_dias=15)
+
+    # Act
+    respuesta = await cliente.delete(f"/planes/{plan_id}/dias/16")
+
+    # Assert
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "DIA_FUERA_DE_DURACION"
+
+
+async def test_crear_plan_con_duracion_no_permitida_devuelve_400(cliente):
+    """`DuracionPlan` solo admite 15 o 30 días; el ValueError se mapea a 400."""
     # Arrange
     paciente_id = str(uuid4())
     cuerpo = cuerpo_plan(paciente_id, duracion_dias=20)
@@ -199,14 +210,14 @@ async def test_crear_plan_con_duracion_no_permitida_devuelve_422(cliente):
     respuesta = await cliente.post("/planes", json=cuerpo)
 
     # Assert
-    assert respuesta.status_code == 422
-    assert respuesta.json()["tipo"] == "VALOR_INVALIDO"
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "VALOR_INVALIDO"
 
     # Nada se guardó: el paciente sigue sin ningún plan.
     assert (await cliente.get(f"/planes/paciente/{paciente_id}")).json() == []
 
 
-async def test_crear_plan_con_recomendacion_vacia_devuelve_422(cliente):
+async def test_crear_plan_con_recomendacion_vacia_devuelve_400(cliente):
     # Arrange
     cuerpo = {**cuerpo_plan(str(uuid4())), "recomendacion_texto": "   "}
 
@@ -214,12 +225,12 @@ async def test_crear_plan_con_recomendacion_vacia_devuelve_422(cliente):
     respuesta = await cliente.post("/planes", json=cuerpo)
 
     # Assert
-    assert respuesta.status_code == 422
-    assert respuesta.json()["tipo"] == "VALOR_INVALIDO"
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "VALOR_INVALIDO"
 
 
-async def test_crear_plan_sin_paciente_id_devuelve_422_de_validacion(cliente):
-    """Este 422 no lo produce el dominio, sino la validación de Pydantic."""
+async def test_crear_plan_sin_paciente_id_devuelve_400_de_validacion(cliente):
+    """Este 400 no lo produce el dominio, sino la validación de Pydantic."""
     # Arrange
     cuerpo = cuerpo_plan(str(uuid4()))
     del cuerpo["paciente_id"]
@@ -228,15 +239,14 @@ async def test_crear_plan_sin_paciente_id_devuelve_422_de_validacion(cliente):
     respuesta = await cliente.post("/planes", json=cuerpo)
 
     # Assert
-    assert respuesta.status_code == 422
-    campos = [error["loc"][-1] for error in respuesta.json()["detail"]]
-    assert "paciente_id" in campos
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
+    assert "paciente_id" in respuesta.json()["mensaje"]
 
 
-async def test_agregar_tiempo_comida_de_tipo_inexistente_devuelve_422(cliente):
+async def test_agregar_tiempo_comida_de_tipo_inexistente_devuelve_400(cliente):
     # Arrange
     plan_id = await _crear_plan(cliente)
-    await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
 
     # Act — "BRUNCH" no pertenece al enum TipoTiempoComida
     respuesta = await cliente.post(
@@ -244,4 +254,5 @@ async def test_agregar_tiempo_comida_de_tipo_inexistente_devuelve_422(cliente):
     )
 
     # Assert
-    assert respuesta.status_code == 422
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"

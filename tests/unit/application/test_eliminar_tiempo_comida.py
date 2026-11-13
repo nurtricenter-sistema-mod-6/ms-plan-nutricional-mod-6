@@ -9,7 +9,7 @@ from plan_nutricional.application.use_cases.eliminar_tiempo_comida import (
     EliminarTiempoComidaUseCase,
 )
 from plan_nutricional.domain.exceptions import (
-    DiaNoEncontradoError,
+    DiaFueraDeDuracionError,
     PlanNoEncontradoError,
     TiempoComidaNoEncontradoError,
 )
@@ -20,7 +20,7 @@ async def test_eliminar_un_tiempo_de_comida_existente_lo_quita_del_dia_y_persist
     plan_repo_mock, construir_plan
 ):
     # Arrange
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan.agregar_tiempo_comida(1, TipoTiempoComida.CENA)
     plan_repo_mock.obtener_por_id.return_value = plan
@@ -57,19 +57,19 @@ async def test_eliminar_un_tiempo_de_comida_de_un_plan_inexistente_lanza_error_y
     plan_repo_mock.guardar.assert_not_awaited()
 
 
-async def test_eliminar_un_tiempo_de_comida_de_un_dia_no_agregado_propaga_el_error(
+async def test_eliminar_un_tiempo_de_comida_de_un_dia_fuera_de_la_duracion_propaga_el_error(
     plan_repo_mock, construir_plan
 ):
     # Arrange
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = EliminarTiempoComidaUseCase(plan_repo_mock)
 
     # Act / Assert
-    with pytest.raises(DiaNoEncontradoError):
+    with pytest.raises(DiaFueraDeDuracionError):
         await caso_de_uso.ejecutar(
             EliminarTiempoComidaCommand(
-                plan_id=plan.id, numero_dia=9, tipo=TipoTiempoComida.DESAYUNO
+                plan_id=plan.id, numero_dia=16, tipo=TipoTiempoComida.DESAYUNO
             )
         )
 
@@ -80,7 +80,7 @@ async def test_eliminar_un_tiempo_de_comida_que_el_dia_no_tiene_propaga_el_error
     plan_repo_mock, construir_plan
 ):
     # Arrange — el día 1 existe pero solo tiene DESAYUNO
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = EliminarTiempoComidaUseCase(plan_repo_mock)

@@ -9,6 +9,7 @@ from plan_nutricional.application.commands.commands import ActualizarRecetaCatal
 from plan_nutricional.application.use_cases.actualizar_receta_catalogo import (
     ActualizarRecetaCatalogoUseCase,
 )
+from plan_nutricional.domain.exceptions import RecetaCatalogoDuplicadaError
 from plan_nutricional.domain.exceptions import RecetaCatalogoNoEncontradaError
 
 
@@ -67,5 +68,26 @@ async def test_actualizar_una_receta_dejando_el_nombre_vacio_no_persiste(
     with pytest.raises(ValueError):
         await caso_de_uso.ejecutar(_comando(receta_catalogo.id, nombre=""))
 
+    assert receta_catalogo.nombre == nombre_original
+    catalogo_repo_mock.guardar.assert_not_awaited()
+
+
+async def test_renombrar_una_receta_con_el_nombre_de_otra_lanza_duplicada_y_no_persiste(
+    catalogo_repo_mock, receta_catalogo
+):
+    # Arrange
+    nombre_original = receta_catalogo.nombre
+    catalogo_repo_mock.obtener_por_id.return_value = receta_catalogo
+    catalogo_repo_mock.existe_con_nombre.return_value = True
+    caso_de_uso = ActualizarRecetaCatalogoUseCase(catalogo_repo_mock)
+
+    # Act / Assert
+    with pytest.raises(RecetaCatalogoDuplicadaError):
+        await caso_de_uso.ejecutar(_comando(receta_catalogo.id, nombre="Tostadas"))
+
+    # La propia receta no cuenta como duplicado de sí misma
+    catalogo_repo_mock.existe_con_nombre.assert_awaited_once_with(
+        "Tostadas", excluir_id=receta_catalogo.id
+    )
     assert receta_catalogo.nombre == nombre_original
     catalogo_repo_mock.guardar.assert_not_awaited()

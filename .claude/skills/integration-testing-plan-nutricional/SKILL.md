@@ -32,8 +32,10 @@ lenta y no aportaría nada. Estas pruebas existen para ver lo que un mock oculta
 
 1. El **mapeo dominio ↔ ORM** (`plan_repository_impl.py` guarda y reconstruye la
    jerarquía plan → día → tiempo de comida → receta).
-2. La **traducción de errores** (`exception_handlers.py` → status HTTP + código
-   `tipo`).
+2. La **traducción de errores** (`exception_handlers.py` → status HTTP + cuerpo
+   `{codigo, mensaje}`, S19).
+4. La **seguridad**: el cliente manda por defecto un token de `admin`
+   (`emitir_token`/`cabecera` en `conftest.py`); la autenticación está activada.
 3. El **`commit` y el `rollback`** de `get_db_session`.
 
 ## 2. El aislamiento — lo más importante de este módulo
@@ -80,28 +82,28 @@ Mismo AAA y mismo naming en español que las unitarias. Los archivos llevan
 (un `httpx.AsyncClient` sobre la app FastAPI real vía `ASGITransport`).
 
 ```python
-async def test_agregar_dia_duplicado_devuelve_409_y_no_lo_persiste(cliente):
-    # Arrange
+async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cliente):
+    # Arrange — el plan nace con sus 15 días (I-P, S18)
     plan_id = (await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))).json()["id"]
-    await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
+    await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
+    respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "DIA_DUPLICADO"
+    assert respuesta.json()["codigo"] == "TIEMPO_COMIDA_DUPLICADO"
 
     # El equivalente integrado de `guardar.assert_not_awaited()`
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert len(plan["dias"]) == 1
+    assert len(plan["dias"][0]["tiempos_comida"]) == 1
 ```
 
 Dos reglas propias de esta carpeta:
 
-1. **Verifica siempre el código `tipo`, no solo el status.** Es el contrato que
+1. **Verifica siempre el `codigo`, no solo el status.** Es el contrato que
    documenta el README y lo que produce `exception_handlers.py`. Un test que solo
-   mira el 409 no distingue `DIA_DUPLICADO` de `PLAN_NO_MODIFICABLE`.
+   mira el 409 no distingue `TIEMPO_COMIDA_DUPLICADO` de `PLAN_NO_MODIFICABLE`.
 2. **Todo camino de error termina releyendo el recurso** para comprobar que no se
    escribió nada. Es lo que en unitarias hace
    `plan_repo_mock.guardar.assert_not_awaited()`, pero aquí prueba de verdad que
@@ -117,7 +119,10 @@ a comprobar lo que quedó en la base, no lo que devolvió el handler.
 |---|---|
 | `tests/integration/conftest.py` | `url_bd`, `comprobar_bd`, `motor_test`, `cliente` |
 | `tests/integration/test_planes_api_flujo_correcto.py` | camino feliz + helper `cuerpo_plan()` |
-| `tests/integration/test_planes_api_flujo_incorrecto.py` | 404 / 409 / 422 + helper `_crear_plan()` |
+| `tests/integration/test_planes_api_flujo_incorrecto.py` | 404 / 409 / 400 + helper `_crear_plan()` |
+| `tests/integration/test_errores_y_seguridad.py` | S19 (ningún 500), 401/403, pertenencia, 503 y `/health` |
+| `tests/integration/test_auditoria_api.py` | S23: fechas de auditoría con `-04:00` |
+| `tests/integration/test_consumidor_inbox.py` | M5: inbox y efecto en una sola transacción |
 | `tests/integration/test_convenciones_del_entorno.py` | guardián automático de estas reglas |
 
 Las fixtures de `tests/conftest.py` (builders de dominio y `AsyncMock`) **no se
@@ -129,23 +134,25 @@ usan aquí**: son mundos separados. Si `cuerpo_plan()` te sirve, impórtalo desd
 Lo produce `presentation/api/exception_handlers.py`. Al escribir un test de
 camino incorrecto, este es el contrato a verificar:
 
-| Situación | Status | `tipo` |
+Todo cuerpo de error es `{"codigo": "...", "mensaje": "..."}` (S19). No hay 422.
+
+| Situación | Status | `codigo` |
 |---|---|---|
 | `*NoEncontrado*` / `*NoEncontrada*` | 404 | `PLAN_NO_ENCONTRADO`, `DIA_NO_ENCONTRADO`, … |
 | `PlanNoModificableError` | 409 | `PLAN_NO_MODIFICABLE` |
 | `TransicionEstadoInvalidaError` | 409 | `TRANSICION_ESTADO_INVALIDA` |
-| `*Duplicado*` / `*Duplicada*` | 409 | `DIA_DUPLICADO`, `TIEMPO_COMIDA_DUPLICADO`, `RECETA_DUPLICADA` |
+| `*Duplicado*` / `*Duplicada*` | 409 | `TIEMPO_COMIDA_DUPLICADO`, `RECETA_DUPLICADA`, `RECETA_CATALOGO_DUPLICADA`, `PLANTILLA_DUPLICADA` |
 | `RecetaCatalogoInactivaError` | 409 | `RECETA_CATALOGO_INACTIVA` |
-| `*FueraDeDuracion*` | 422 | `DIA_FUERA_DE_DURACION` |
-| Cualquier otro `ValueError` de dominio | 422 | `VALOR_INVALIDO` |
-| Cuerpo o parámetro inválido | 422 | *(sin `tipo`: es la lista de errores de Pydantic)* |
+| `*FueraDeDuracion*` | 400 | `DIA_FUERA_DE_DURACION` |
+| Cualquier otro `ValueError` de dominio | 400 | `VALOR_INVALIDO` |
+| Cuerpo o parámetro inválido (Pydantic) | 400 | `SOLICITUD_INVALIDA` |
+| Sin token / rol o recurso ajeno | 401 / 403 | `NO_AUTENTICADO` / `ACCESO_DENEGADO` |
 
-Ojo con el último: los 422 de Pydantic traen `detail` como **lista** de errores
-por campo, no como string. Se comprueban así:
+El mensaje de un 400 de validación nombra el campo, así que se comprueba así:
 
 ```python
-campos = [error["loc"][-1] for error in respuesta.json()["detail"]]
-assert "paciente_id" in campos
+assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
+assert "paciente_id" in respuesta.json()["mensaje"]
 ```
 
 ## 6. Comandos
@@ -223,7 +230,7 @@ colección. Un endpoint cubierto solo en uno de los dos es deuda.
   → falla en cuanto alguien tenga datos de desarrollo. Acota por `paciente_id`.
 - **Añadir `TRUNCATE` "para limpiar"** → rompe la garantía del entorno y borra
   datos reales del compañero. El rollback ya limpia.
-- **Verificar solo el status** y no el código `tipo` → deja pasar el error
+- **Verificar solo el status** y no el `codigo` → deja pasar el error
   equivocado con el mismo status.
 - **Olvidar que el `PATCH`/`POST` devuelve 204** → no intentes leer JSON de la
   respuesta; verifica con un `GET`.

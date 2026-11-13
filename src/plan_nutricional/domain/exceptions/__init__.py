@@ -1,9 +1,9 @@
 from plan_nutricional.domain.exceptions.catalogo_exceptions import (
+    RecetaCatalogoDuplicadaError,
     RecetaCatalogoInactivaError,
     RecetaCatalogoNoEncontradaError,
 )
 from plan_nutricional.domain.exceptions.plan_exceptions import (
-    DiaDuplicadoError,
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
     PacienteNoEncontradoError,
@@ -20,6 +20,7 @@ from plan_nutricional.domain.exceptions.plantilla_exceptions import (
     PlantillaDiaDuplicadoError,
     PlantillaDiaFueraDeDuracionError,
     PlantillaDiaNoEncontradoError,
+    PlantillaDuplicadaError,
     PlantillaNoEncontradaError,
     PlantillaRecetaNoEncontradaError,
     PlantillaTiempoComidaDuplicadoError,
@@ -27,7 +28,6 @@ from plan_nutricional.domain.exceptions.plantilla_exceptions import (
 )
 
 __all__ = [
-    "DiaDuplicadoError",
     "DiaFueraDeDuracionError",
     "DiaNoEncontradoError",
     "PacienteNoEncontradoError",
@@ -37,10 +37,12 @@ __all__ = [
     "PlantillaDiaDuplicadoError",
     "PlantillaDiaFueraDeDuracionError",
     "PlantillaDiaNoEncontradoError",
+    "PlantillaDuplicadaError",
     "PlantillaNoEncontradaError",
     "PlantillaRecetaNoEncontradaError",
     "PlantillaTiempoComidaDuplicadoError",
     "PlantillaTiempoComidaNoEncontradoError",
+    "RecetaCatalogoDuplicadaError",
     "RecetaCatalogoInactivaError",
     "RecetaCatalogoNoEncontradaError",
     "RecetaDuplicadaError",

@@ -17,9 +17,10 @@ from plan_nutricional.domain.repositories import (
 
 class CrearPlanDesdePlantillaUseCase:
     """Genera un PlanNutricional para un paciente a partir de una PlantillaPlan,
-    copiando su estructura de días/tiempos/recetas resolviendo cada receta contra
-    el catálogo. El plan resultante queda ACTIVO y por lo tanto personalizable con
-    los demás casos de uso de PlanNutricional (agregar_dia, agregar_receta, etc.).
+    llenando sus días (el plan ya nace con los días 1..N, I-P) con los tiempos y
+    recetas de la plantilla, resolviendo cada receta contra el catálogo (copia
+    instantánea, decisión D5). El plan resultante queda ACTIVO y por lo tanto
+    personalizable con los demás casos de uso de PlanNutricional.
     """
 
     def __init__(
@@ -51,7 +52,6 @@ class CrearPlanDesdePlantillaUseCase:
         )
 
         for plantilla_dia in plantilla.dias:
-            plan.agregar_dia(plantilla_dia.numero_dia)
             for plantilla_tiempo in plantilla_dia.tiempos_comida:
                 plan.agregar_tiempo_comida(plantilla_dia.numero_dia, plantilla_tiempo.tipo)
                 for plantilla_receta in plantilla_tiempo.recetas:

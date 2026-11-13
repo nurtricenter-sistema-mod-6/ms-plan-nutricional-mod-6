@@ -17,7 +17,7 @@ from plan_nutricional.domain.model import TipoTiempoComida
 
 def _plan_con_receta(construir_plan):
     """Plan con día 1, DESAYUNO y una receta dentro. Devuelve (plan, receta)."""
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     receta = plan.agregar_receta(
         numero_dia=1,

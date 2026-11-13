@@ -83,6 +83,8 @@ def _plan_from_orm(row: PlanNutricionalORM) -> PlanNutricional:
         ),
         recomendacion=RecomendacionNutricional(texto=row.recomendacion_texto),
         dias=[_plan_dia_from_orm(d) for d in row.dias],
+        fecha_creacion=row.fecha_creacion,
+        fecha_modificacion=row.fecha_modificacion,
     )
 
 
@@ -132,6 +134,11 @@ class PlanNutricionalRepositoryImpl(PlanNutricionalRepository):
                     ocurrido_en=mensaje.ocurrido_en,
                 )
             )
+        # S19: el flush ocurre dentro de la petición. Una restricción o un valor que la base
+        # rechaza (texto con NUL, número fuera de rango) llega al cliente como 400/409 y no
+        # como un 2xx falso: con FastAPI < 0.121 el commit de `get_db_session` corre después
+        # de enviar la respuesta.
+        await self._session.flush()
 
     async def _persistir(self, plan: PlanNutricional) -> None:
         existing = await self._session.get(

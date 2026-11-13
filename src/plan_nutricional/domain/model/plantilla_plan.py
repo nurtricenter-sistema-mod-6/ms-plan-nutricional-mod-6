@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -138,6 +139,8 @@ class PlantillaPlan:
         instance._descripcion = descripcion
         instance._duracion = duracion
         instance._dias: list[PlantillaDia] = []
+        instance._fecha_creacion = None
+        instance._fecha_modificacion = None
         return instance
 
     def __init__(
@@ -147,12 +150,25 @@ class PlantillaPlan:
         descripcion: str,
         duracion: DuracionPlan,
         dias: list[PlantillaDia],
+        fecha_creacion: datetime | None = None,
+        fecha_modificacion: datetime | None = None,
     ) -> None:
         self._id = id
         self._nombre = nombre
         self._descripcion = descripcion
         self._duracion = duracion
         self._dias = dias
+        self._fecha_creacion = fecha_creacion
+        self._fecha_modificacion = fecha_modificacion
+
+    # S23: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
+    @property
+    def fecha_creacion(self) -> datetime | None:
+        return self._fecha_creacion
+
+    @property
+    def fecha_modificacion(self) -> datetime | None:
+        return self._fecha_modificacion
 
     @property
     def id(self) -> UUID:

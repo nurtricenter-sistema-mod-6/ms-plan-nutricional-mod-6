@@ -37,6 +37,9 @@ class PlanDia:
         tiempo = self._buscar_tiempo_comida(tipo)
         self._tiempos_comida.remove(tiempo)
 
+    def vaciar(self) -> None:
+        self._tiempos_comida.clear()
+
     def obtener_tiempo_comida(self, tipo: TipoTiempoComida) -> TiempoComida:
         return self._buscar_tiempo_comida(tipo)
 

@@ -250,21 +250,21 @@ def test_las_pruebas_no_dependen_de_la_fecha_actual():
 
 
 def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
-    """Un 409 a secas no distingue `DIA_DUPLICADO` de `PLAN_NO_MODIFICABLE`.
+    """Un 409 a secas no distingue `TIEMPO_COMIDA_DUPLICADO` de `PLAN_NO_MODIFICABLE`.
 
-    El código `tipo` es el contrato que produce `exception_handlers.py`, y es lo
-    que estas pruebas existen para verificar.
+    El `codigo` del cuerpo `{codigo, mensaje}` (S19) es el contrato que produce
+    `exception_handlers.py`, y es lo que estas pruebas existen para verificar.
     """
     # Arrange
     archivo = CARPETA_INTEGRACION / "test_planes_api_flujo_incorrecto.py"
     contenido = archivo.read_text(encoding="utf-8")
 
     # Act
-    comprobaciones_de_tipo = contenido.count('["tipo"]')
+    # S19: el cuerpo de error es {codigo, mensaje}; el código es lo que antes era "tipo".
+    comprobaciones_de_tipo = contenido.count('["codigo"]')
     comprobaciones_de_status = contenido.count("status_code ==")
 
-    # Assert — no todas las respuestas traen `tipo` (los 422 de Pydantic no),
-    # pero la mayoría debe verificarlo.
+    # Assert — la mayoría de las respuestas de error deben verificar su `codigo`.
     assert comprobaciones_de_tipo >= comprobaciones_de_status / 2, (
         f"Solo {comprobaciones_de_tipo} comprobaciones de `tipo` frente a "
         f"{comprobaciones_de_status} de status: se está verificando el status a secas."

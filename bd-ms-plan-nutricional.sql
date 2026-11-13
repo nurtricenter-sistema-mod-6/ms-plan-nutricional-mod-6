@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS catalogo_recetas (
 
     activa              BOOLEAN         NOT NULL DEFAULT TRUE,
 
+    -- S23: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
+    fecha_creacion      TIMESTAMPTZ     NOT NULL,
+    fecha_modificacion  TIMESTAMPTZ     NOT NULL,
     created_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
 
@@ -70,6 +73,9 @@ CREATE TABLE IF NOT EXISTS planes_nutricionales (
     -- RecomendacionNutricional (Value Object aplanado)
     recomendacion_texto         TEXT            NOT NULL,
 
+    -- S23: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
+    fecha_creacion              TIMESTAMPTZ     NOT NULL,
+    fecha_modificacion          TIMESTAMPTZ     NOT NULL,
     created_at                  TIMESTAMPTZ     NOT NULL DEFAULT now(),
     updated_at                  TIMESTAMPTZ     NOT NULL DEFAULT now(),
 
@@ -187,6 +193,9 @@ CREATE TABLE IF NOT EXISTS plantillas_planes (
     descripcion                 TEXT            NOT NULL,
     duracion_dias               SMALLINT        NOT NULL,   -- 15 o 30
 
+    -- S23: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
+    fecha_creacion              TIMESTAMPTZ     NOT NULL,
+    fecha_modificacion          TIMESTAMPTZ     NOT NULL,
     created_at                  TIMESTAMPTZ     NOT NULL DEFAULT now(),
     updated_at                  TIMESTAMPTZ     NOT NULL DEFAULT now(),
 

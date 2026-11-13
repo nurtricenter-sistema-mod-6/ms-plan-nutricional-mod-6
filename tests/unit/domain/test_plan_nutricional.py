@@ -1,7 +1,7 @@
 """Pruebas unitarias del Aggregate Root `PlanNutricional`.
 
 Es el corazón del Bounded Context: protege todas las invariantes del plan
-(duración, unicidad de días, ciclo de vida). No tiene ninguna dependencia de
+(duración, días 1..N según la duración, ciclo de vida). No tiene ninguna dependencia de
 infraestructura, por lo que se prueba con objetos reales y sin mocks.
 """
 
@@ -12,7 +12,6 @@ from uuid import uuid4
 import pytest
 
 from plan_nutricional.domain.exceptions.plan_exceptions import (
-    DiaDuplicadoError,
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
     PlanNoModificableError,
@@ -23,6 +22,7 @@ from plan_nutricional.domain.exceptions.plan_exceptions import (
 )
 from plan_nutricional.domain.model.enums import EstadoPlan, TipoTiempoComida
 from plan_nutricional.domain.model.plan_nutricional import PlanNutricional
+from plan_nutricional.domain.model.plan_dia import PlanDia
 from plan_nutricional.domain.model.value_objects import (
     DuracionPlan,
     NecesidadNutricional,
@@ -58,15 +58,23 @@ class TestCrearPlan:
         # Assert — la fecha de inicio cuenta como día 1, de ahí el "- 1"
         assert plan.fecha_fin == fecha_fin_esperada
 
-    def test_crear_deja_el_plan_activo_y_sin_dias(self, construir_plan):
+    def test_crear_deja_el_plan_activo(self, construir_plan):
         # Arrange / Act
         plan = construir_plan()
 
         # Assert
         assert plan.estado is EstadoPlan.ACTIVO
         assert plan.es_activo is True
-        assert plan.dias == []
-        assert plan.total_dias_agregados == 0
+
+    @pytest.mark.parametrize("dias_duracion", [15, 30])
+    def test_crear_genera_exactamente_los_dias_uno_a_n_vacios(self, construir_plan, dias_duracion):
+        # Arrange / Act — invariante I-P (S18, D4): el plan nace con sus N días
+        plan = construir_plan(dias_duracion=dias_duracion)
+
+        # Assert
+        assert [d.numero_dia for d in plan.dias] == list(range(1, dias_duracion + 1))
+        assert all(d.plan_id == plan.id for d in plan.dias)
+        assert all(d.tiempos_comida == [] for d in plan.dias)
 
     def test_crear_asigna_un_identificador_distinto_a_cada_plan(self, construir_plan):
         # Arrange / Act
@@ -81,19 +89,14 @@ class TestCrearPlan:
 # Gestión de días
 # ---------------------------------------------------------------------------
 
-class TestAgregarDia:
+class TestDiasDelPlan:
 
-    def test_agregar_dia_valido_lo_incorpora_al_plan(self, construir_plan):
+    def test_el_plan_no_expone_una_operacion_para_agregar_dias(self, construir_plan):
         # Arrange
-        plan = construir_plan(dias_duracion=15)
+        plan = construir_plan()
 
-        # Act
-        dia = plan.agregar_dia(3)
-
-        # Assert
-        assert dia.numero_dia == 3
-        assert dia.plan_id == plan.id
-        assert plan.total_dias_agregados == 1
+        # Act / Assert — los días 1..N los fija la duración; no se agregan a mano
+        assert not hasattr(plan, "agregar_dia")
 
     @pytest.mark.parametrize(
         "dias_duracion, numero_dia",
@@ -105,67 +108,70 @@ class TestAgregarDia:
             (30, 0),
         ],
     )
-    def test_agregar_dia_fuera_de_duracion_lanza_error(
+    def test_operar_sobre_un_dia_fuera_de_duracion_lanza_error(
         self, construir_plan, dias_duracion, numero_dia
     ):
         # Arrange
         plan = construir_plan(dias_duracion=dias_duracion)
 
-        # Act / Assert — solo se admiten días entre 1 y la duración del plan
+        # Act / Assert — solo existen los días entre 1 y la duración del plan
         with pytest.raises(DiaFueraDeDuracionError):
-            plan.agregar_dia(numero_dia)
+            plan.agregar_tiempo_comida(numero_dia, TipoTiempoComida.DESAYUNO)
 
-        assert plan.total_dias_agregados == 0
+        assert len(plan.dias) == dias_duracion
 
-    def test_agregar_dia_repetido_lanza_error_y_no_duplica(self, construir_plan):
-        # Arrange
-        plan = construir_plan(dias=[5])
-
-        # Act / Assert
-        with pytest.raises(DiaDuplicadoError):
-            plan.agregar_dia(5)
-
-        assert plan.total_dias_agregados == 1
-
-    @pytest.mark.parametrize(
-        "estado", [EstadoPlan.FINALIZADO, EstadoPlan.CANCELADO]
-    )
-    def test_agregar_dia_en_plan_no_activo_lanza_error(self, construir_plan, estado):
-        # Arrange
-        plan = construir_plan(estado=estado)
-
-        # Act / Assert — solo los planes ACTIVO admiten cambios
-        with pytest.raises(PlanNoModificableError):
-            plan.agregar_dia(1)
-
-
-class TestEliminarDia:
-
-    def test_eliminar_dia_existente_lo_quita_del_plan(self, construir_plan):
-        # Arrange
-        plan = construir_plan(dias=[1, 2])
-
-        # Act
-        plan.eliminar_dia(1)
-
-        # Assert
-        assert [d.numero_dia for d in plan.dias] == [2]
-
-    def test_eliminar_dia_inexistente_lanza_error(self, construir_plan):
-        # Arrange
-        plan = construir_plan(dias=[1])
+    def test_un_dia_que_falta_en_un_plan_rehidratado_lanza_dia_no_encontrado(self, necesidad):
+        # Arrange — un plan antiguo (anterior a I-P) guardado sin el día 2
+        plan_id = uuid4()
+        plan = PlanNutricional(
+            id=plan_id,
+            paciente_id=uuid4(),
+            fecha_inicio=date(2026, 1, 1),
+            fecha_fin=date(2026, 1, 15),
+            estado=EstadoPlan.ACTIVO,
+            duracion=DuracionPlan(dias=15),
+            necesidad=necesidad,
+            recomendacion=RecomendacionNutricional(texto="Mantener"),
+            dias=[PlanDia.crear(plan_id=plan_id, numero_dia=1)],
+        )
 
         # Act / Assert
         with pytest.raises(DiaNoEncontradoError):
-            plan.eliminar_dia(9)
+            plan.agregar_tiempo_comida(2, TipoTiempoComida.DESAYUNO)
 
-    def test_eliminar_dia_en_plan_no_activo_lanza_error(self, construir_plan):
+
+class TestVaciarDia:
+
+    def test_vaciar_dia_quita_sus_tiempos_de_comida_y_conserva_el_dia(self, construir_plan):
         # Arrange
-        plan = construir_plan(dias=[1], estado=EstadoPlan.CANCELADO)
+        plan = construir_plan()
+        plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
+        plan.agregar_tiempo_comida(1, TipoTiempoComida.CENA)
+        plan.agregar_tiempo_comida(2, TipoTiempoComida.ALMUERZO)
+
+        # Act
+        plan.vaciar_dia(1)
+
+        # Assert
+        assert [d.numero_dia for d in plan.dias] == list(range(1, 16))
+        assert plan.dias[0].tiempos_comida == []
+        assert [t.tipo for t in plan.dias[1].tiempos_comida] == [TipoTiempoComida.ALMUERZO]
+
+    def test_vaciar_dia_fuera_de_duracion_lanza_error(self, construir_plan):
+        # Arrange
+        plan = construir_plan()
+
+        # Act / Assert
+        with pytest.raises(DiaFueraDeDuracionError):
+            plan.vaciar_dia(16)
+
+    def test_vaciar_dia_en_plan_no_activo_lanza_error(self, construir_plan):
+        # Arrange
+        plan = construir_plan(estado=EstadoPlan.CANCELADO)
 
         # Act / Assert
         with pytest.raises(PlanNoModificableError):
-            plan.eliminar_dia(1)
+            plan.vaciar_dia(1)
 
 
 class TestCopiaDefensiva:
@@ -177,18 +183,18 @@ class TestCopiaDefensiva:
 
     def test_modificar_la_lista_devuelta_no_altera_el_plan(self, construir_plan):
         # Arrange
-        plan = construir_plan(dias=[1])
+        plan = construir_plan()
 
         # Act — se intenta mutar el agregado por la puerta de atrás
         dias_expuestos = plan.dias
         dias_expuestos.clear()
 
         # Assert — el agregado conserva su estado
-        assert plan.total_dias_agregados == 1
+        assert len(plan.dias) == 15
 
     def test_cada_lectura_devuelve_una_lista_distinta(self, construir_plan):
         # Arrange
-        plan = construir_plan(dias=[1])
+        plan = construir_plan()
 
         # Act / Assert
         assert plan.dias is not plan.dias
@@ -202,7 +208,7 @@ class TestTiemposDeComida:
 
     def test_agregar_tiempo_comida_lo_asocia_al_dia_indicado(self, construir_plan):
         # Arrange
-        plan = construir_plan(dias=[1])
+        plan = construir_plan()
 
         # Act
         tiempo = plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
@@ -211,17 +217,9 @@ class TestTiemposDeComida:
         assert tiempo.tipo is TipoTiempoComida.DESAYUNO
         assert plan.dias[0].tiempos_comida == [tiempo]
 
-    def test_agregar_tiempo_comida_en_dia_inexistente_lanza_error(self, construir_plan):
-        # Arrange
-        plan = construir_plan()
-
-        # Act / Assert
-        with pytest.raises(DiaNoEncontradoError):
-            plan.agregar_tiempo_comida(1, TipoTiempoComida.ALMUERZO)
-
     def test_agregar_tiempo_comida_repetido_en_el_mismo_dia_lanza_error(self, construir_plan):
         # Arrange
-        plan = construir_plan(dias=[1])
+        plan = construir_plan()
         plan.agregar_tiempo_comida(1, TipoTiempoComida.CENA)
 
         # Act / Assert — un día no puede tener dos cenas
@@ -230,7 +228,7 @@ class TestTiemposDeComida:
 
     def test_eliminar_tiempo_comida_inexistente_lanza_error(self, construir_plan):
         # Arrange
-        plan = construir_plan(dias=[1])
+        plan = construir_plan()
 
         # Act / Assert
         with pytest.raises(TiempoComidaNoEncontradoError):
@@ -241,7 +239,7 @@ class TestRecetas:
 
     @pytest.fixture
     def plan_con_desayuno(self, construir_plan):
-        plan = construir_plan(dias=[1])
+        plan = construir_plan()
         plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
         return plan
 
@@ -289,7 +287,7 @@ class TestRecetas:
         self, construir_plan
     ):
         # Arrange — el día existe pero no tiene el tiempo de comida pedido
-        plan = construir_plan(dias=[1])
+        plan = construir_plan()
 
         # Act / Assert
         with pytest.raises(TiempoComidaNoEncontradoError):
@@ -350,6 +348,9 @@ class TestModificarRecomendacion:
 # Ciclo de vida: matriz completa de transiciones de estado
 # ---------------------------------------------------------------------------
 
+HOY = date(2026, 3, 10)
+
+
 class TestTransicionesDeEstado:
     """Transiciones permitidas:
 
@@ -366,7 +367,7 @@ class TestTransicionesDeEstado:
         plan = construir_plan()
 
         # Act
-        plan.cambiar_estado(estado_destino)
+        plan.cambiar_estado(estado_destino, HOY)
 
         # Assert
         assert plan.estado is estado_destino
@@ -392,7 +393,7 @@ class TestTransicionesDeEstado:
 
         # Act / Assert
         with pytest.raises(TransicionEstadoInvalidaError):
-            plan.cambiar_estado(estado_destino)
+            plan.cambiar_estado(estado_destino, HOY)
 
         assert plan.estado is estado_inicial
 
@@ -401,7 +402,7 @@ class TestTransicionesDeEstado:
         plan = construir_plan()
 
         # Act
-        plan.finalizar()
+        plan.finalizar(HOY)
 
         # Assert
         assert plan.estado is EstadoPlan.FINALIZADO
@@ -411,7 +412,7 @@ class TestTransicionesDeEstado:
         plan = construir_plan()
 
         # Act
-        plan.cancelar()
+        plan.cancelar(HOY)
 
         # Assert
         assert plan.estado is EstadoPlan.CANCELADO
@@ -480,4 +481,4 @@ def test_un_plan_recien_creado_expone_todos_sus_datos_de_cabecera(necesidad):
     assert plan.necesidad is necesidad
     assert plan.recomendacion.texto == "Dieta hipocalórica"
     assert plan.es_activo is True
-    assert plan.total_dias_agregados == 0
+    assert len(plan.dias) == 15

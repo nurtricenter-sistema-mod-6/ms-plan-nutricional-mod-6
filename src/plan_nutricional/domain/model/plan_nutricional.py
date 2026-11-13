@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -17,7 +17,6 @@ from plan_nutricional.domain.model.value_objects import (
     RecomendacionNutricional,
 )
 from plan_nutricional.domain.exceptions.plan_exceptions import (
-    DiaDuplicadoError,
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
     PlanNoModificableError,
@@ -35,6 +34,10 @@ class PlanNutricional:
     Único punto de entrada para crear y modificar el plan alimenticio de un paciente.
     Controla el ciclo de vida de PlanDia → TiempoComida → Receta y protege todas
     las invariantes del agregado.
+
+    I-P (S18, decisión D4): el plan tiene siempre exactamente los días 1..N, con N la
+    duración (15 o 30). `crear` los genera vacíos; no se agregan ni se borran días,
+    solo se llenan o se vacían.
     """
 
     # ---------------------------------------------------------------------------
@@ -61,7 +64,13 @@ class PlanNutricional:
         instance._duracion = duracion
         instance._necesidad = necesidad
         instance._recomendacion = recomendacion
-        instance._dias: list[PlanDia] = []
+        instance._fecha_creacion = None
+        instance._fecha_modificacion = None
+        # I-P (S18): el plan nace con sus N días, vacíos.
+        instance._dias: list[PlanDia] = [
+            PlanDia.crear(plan_id=plan_id, numero_dia=numero)
+            for numero in range(1, duracion.dias + 1)
+        ]
         instance._eventos: list[EventoDominio] = [PlanNutricionalCreado(plan_id=plan_id)]
         return instance
 
@@ -80,6 +89,8 @@ class PlanNutricional:
         necesidad: NecesidadNutricional,
         recomendacion: RecomendacionNutricional,
         dias: list[PlanDia],
+        fecha_creacion: datetime | None = None,
+        fecha_modificacion: datetime | None = None,
     ) -> None:
         self._id = id
         self._paciente_id = paciente_id
@@ -90,6 +101,8 @@ class PlanNutricional:
         self._necesidad = necesidad
         self._recomendacion = recomendacion
         self._dias = dias
+        self._fecha_creacion = fecha_creacion
+        self._fecha_modificacion = fecha_modificacion
         self._eventos: list[EventoDominio] = []
 
     # ---------------------------------------------------------------------------
@@ -132,9 +145,14 @@ class PlanNutricional:
     def dias(self) -> list[PlanDia]:
         return list(self._dias)
 
+    # S23: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
     @property
-    def total_dias_agregados(self) -> int:
-        return len(self._dias)
+    def fecha_creacion(self) -> datetime | None:
+        return self._fecha_creacion
+
+    @property
+    def fecha_modificacion(self) -> datetime | None:
+        return self._fecha_modificacion
 
     @property
     def es_activo(self) -> bool:
@@ -153,21 +171,11 @@ class PlanNutricional:
     # Commands
     # ---------------------------------------------------------------------------
 
-    def agregar_dia(self, numero_dia: int) -> PlanDia:
-        self._verificar_modificable()
-        if numero_dia < 1 or numero_dia > self._duracion.dias:
-            raise DiaFueraDeDuracionError(numero_dia, self._duracion.dias)
-        if any(d.numero_dia == numero_dia for d in self._dias):
-            raise DiaDuplicadoError(numero_dia)
-        dia = PlanDia.crear(plan_id=self._id, numero_dia=numero_dia)
-        self._dias.append(dia)
-        self._registrar_actualizacion()
-        return dia
-
-    def eliminar_dia(self, numero_dia: int) -> None:
+    def vaciar_dia(self, numero_dia: int) -> None:
+        """Quita los tiempos de comida del día; el día sigue existiendo (I-P)."""
         self._verificar_modificable()
         dia = self._obtener_dia(numero_dia)
-        self._dias.remove(dia)
+        dia.vaciar()
         self._registrar_actualizacion()
 
     def agregar_tiempo_comida(self, numero_dia: int, tipo: TipoTiempoComida):
@@ -213,7 +221,8 @@ class PlanNutricional:
         self._verificar_modificable()
         self._recomendacion = RecomendacionNutricional(texto=texto)
 
-    def cambiar_estado(self, nuevo_estado: EstadoPlan) -> None:
+    def cambiar_estado(self, nuevo_estado: EstadoPlan, hoy: date) -> None:
+        """`hoy` es la fecha de negocio (America/La_Paz) que el caso de uso toma del reloj (S21)."""
         transiciones_validas: dict[EstadoPlan, set[EstadoPlan]] = {
             EstadoPlan.ACTIVO: {EstadoPlan.FINALIZADO, EstadoPlan.CANCELADO},
             EstadoPlan.FINALIZADO: set(),
@@ -226,14 +235,14 @@ class PlanNutricional:
             self._eventos.append(PlanNutricionalFinalizado(plan_id=self._id, fecha_fin=self._fecha_fin))
         else:
             self._eventos.append(
-                PlanNutricionalCancelado(plan_id=self._id, cancelado_el=date.today())
+                PlanNutricionalCancelado(plan_id=self._id, cancelado_el=hoy)
             )
 
-    def finalizar(self) -> None:
-        self.cambiar_estado(EstadoPlan.FINALIZADO)
+    def finalizar(self, hoy: date) -> None:
+        self.cambiar_estado(EstadoPlan.FINALIZADO, hoy)
 
-    def cancelar(self) -> None:
-        self.cambiar_estado(EstadoPlan.CANCELADO)
+    def cancelar(self, hoy: date) -> None:
+        self.cambiar_estado(EstadoPlan.CANCELADO, hoy)
 
     # ---------------------------------------------------------------------------
     # Private helpers
@@ -249,7 +258,11 @@ class PlanNutricional:
             raise PlanNoModificableError(self._estado)
 
     def _obtener_dia(self, numero_dia: int) -> PlanDia:
+        # I-P: fuera de 1..N el día no puede existir (regla de negocio, no recurso ausente).
+        if numero_dia < 1 or numero_dia > self._duracion.dias:
+            raise DiaFueraDeDuracionError(numero_dia, self._duracion.dias)
         for d in self._dias:
             if d.numero_dia == numero_dia:
                 return d
+        # Solo en un plan guardado antes de I-P al que le falte ese día.
         raise DiaNoEncontradoError(numero_dia)

@@ -38,7 +38,7 @@ async def test_agregar_una_receta_valida_la_devuelve_con_su_porcion_y_persiste(
     plan_repo_mock, construir_plan
 ):
     # Arrange
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = AgregarRecetaUseCase(plan_repo_mock)
@@ -72,7 +72,7 @@ async def test_agregar_una_receta_a_un_tiempo_de_comida_no_agregado_propaga_el_e
     plan_repo_mock, construir_plan
 ):
     # Arrange — el día 1 existe, pero no se ha creado el DESAYUNO
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = AgregarRecetaUseCase(plan_repo_mock)
 
@@ -87,7 +87,7 @@ async def test_agregar_una_receta_con_el_mismo_nombre_en_otra_capitalizacion_es_
     plan_repo_mock, construir_plan
 ):
     # Arrange — la comparación de nombres del dominio ignora mayúsculas
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = AgregarRecetaUseCase(plan_repo_mock)

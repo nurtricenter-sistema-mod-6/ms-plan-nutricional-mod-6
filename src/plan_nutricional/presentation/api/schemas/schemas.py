@@ -1,8 +1,17 @@
-from datetime import date
+from datetime import date, datetime
+from typing import Annotated
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+# S19: los límites reflejan las columnas (VARCHAR y NUMERIC) para que un valor que no cabe
+# sea un 400 de validación y no un error de la base. NUMERIC(10,2) admite hasta 99 999 999.99
+# y NUMERIC(10,3) hasta 9 999 999.999.
+Nombre = Annotated[str, Field(max_length=200)]
+Unidad = Annotated[str, Field(max_length=50)]
+Macro = Annotated[Decimal, Field(lt=Decimal("100000000"), allow_inf_nan=False)]
+Cantidad = Annotated[Decimal, Field(lt=Decimal("10000000"), allow_inf_nan=False)]
 
 from plan_nutricional.domain.model.enums import EstadoPlan, TipoTiempoComida
 
@@ -10,10 +19,10 @@ from plan_nutricional.domain.model.enums import EstadoPlan, TipoTiempoComida
 # ---- Shared ----
 
 class NecesidadNutricionalRequest(BaseModel):
-    calorias: Decimal
-    proteinas: Decimal
-    grasas: Decimal
-    carbohidratos: Decimal
+    calorias: Macro
+    proteinas: Macro
+    grasas: Macro
+    carbohidratos: Macro
 
 
 class NecesidadNutricionalResponse(BaseModel):
@@ -26,11 +35,11 @@ class NecesidadNutricionalResponse(BaseModel):
 # ---- Recetas ----
 
 class AgregarRecetaRequest(BaseModel):
-    nombre: str
+    nombre: Nombre
     descripcion: str
     instrucciones: str
-    cantidad: Decimal
-    unidad: str
+    cantidad: Cantidad
+    unidad: Unidad
 
 
 class RecetaResponse(BaseModel):
@@ -55,10 +64,6 @@ class TiempoComidaResponse(BaseModel):
 
 
 # ---- Días ----
-
-class AgregarDiaRequest(BaseModel):
-    numero_dia: int
-
 
 class PlanDiaResponse(BaseModel):
     id: UUID
@@ -86,6 +91,8 @@ class PlanResponse(BaseModel):
     necesidad: NecesidadNutricionalResponse
     recomendacion_texto: str
     dias: list[PlanDiaResponse]
+    fecha_creacion: datetime | None
+    fecha_modificacion: datetime | None
 
 
 class ModificarRecomendacionRequest(BaseModel):
@@ -98,26 +105,26 @@ class CambiarEstadoPlanRequest(BaseModel):
 
 class AgregarRecetaDesdeCatalogoRequest(BaseModel):
     receta_catalogo_id: UUID
-    cantidad: Decimal | None = None
-    unidad: str | None = None
+    cantidad: Cantidad | None = None
+    unidad: Unidad | None = None
 
 
 # ---- Catálogo de recetas ----
 
 class CrearRecetaCatalogoRequest(BaseModel):
-    nombre: str
+    nombre: Nombre
     descripcion: str
     instrucciones: str
-    cantidad: Decimal
-    unidad: str
+    cantidad: Cantidad
+    unidad: Unidad
 
 
 class ActualizarRecetaCatalogoRequest(BaseModel):
-    nombre: str
+    nombre: Nombre
     descripcion: str
     instrucciones: str
-    cantidad: Decimal
-    unidad: str
+    cantidad: Cantidad
+    unidad: Unidad
 
 
 class RecetaCatalogoResponse(BaseModel):
@@ -128,12 +135,14 @@ class RecetaCatalogoResponse(BaseModel):
     cantidad: Decimal
     unidad: str
     activa: bool
+    fecha_creacion: datetime | None
+    fecha_modificacion: datetime | None
 
 
 # ---- Plantillas de plan ----
 
 class CrearPlantillaRequest(BaseModel):
-    nombre: str
+    nombre: Nombre
     descripcion: str
     duracion_dias: int
 
@@ -148,8 +157,8 @@ class AgregarPlantillaTiempoComidaRequest(BaseModel):
 
 class AgregarPlantillaRecetaRequest(BaseModel):
     receta_catalogo_id: UUID
-    cantidad: Decimal
-    unidad: str
+    cantidad: Cantidad
+    unidad: Unidad
 
 
 class PlantillaRecetaResponse(BaseModel):
@@ -177,6 +186,8 @@ class PlantillaResponse(BaseModel):
     descripcion: str
     duracion_dias: int
     dias: list[PlantillaDiaResponse]
+    fecha_creacion: datetime | None
+    fecha_modificacion: datetime | None
 
 
 class CrearPlanDesdePlantillaRequest(BaseModel):

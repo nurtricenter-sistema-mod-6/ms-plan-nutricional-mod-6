@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plan_nutricional.application.commands import (
@@ -24,6 +24,7 @@ from plan_nutricional.application.use_cases import (
     ListarPlantillasHandler,
     ObtenerPlantillaPorIdHandler,
 )
+from plan_nutricional.domain.exceptions import PlantillaNoEncontradaError
 from plan_nutricional.domain.model import TipoTiempoComida
 from plan_nutricional.domain.repositories import PlantillaPlanRepository, RecetaCatalogoRepository
 from plan_nutricional.infrastructure.persistence import (
@@ -68,7 +69,8 @@ async def crear_plantilla(
             duracion_dias=body.duracion_dias,
         )
     )
-    return plantilla_to_response(plantilla)
+    # Se relee para devolver las fechas de auditoría que fijó la persistencia (S23).
+    return plantilla_to_response(await repo.obtener_por_id(plantilla.id) or plantilla)
 
 
 @router.get("", response_model=list[PlantillaResponse])
@@ -86,7 +88,7 @@ async def obtener_plantilla(
     handler = ObtenerPlantillaPorIdHandler(repo)
     plantilla = await handler.ejecutar(ObtenerPlantillaPorIdQuery(plantilla_id=plantilla_id))
     if plantilla is None:
-        raise HTTPException(status_code=404, detail="Plantilla de plan no encontrada.")
+        raise PlantillaNoEncontradaError(plantilla_id)
     return plantilla_to_response(plantilla)
 
 

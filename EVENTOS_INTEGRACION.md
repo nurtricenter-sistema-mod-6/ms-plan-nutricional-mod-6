@@ -24,6 +24,7 @@ debe confirmar el equipo que los produce.
 | Cuerpo | El JSON del evento **directo, sin sobre** (los bloques «datos» de este documento son el cuerpo completo) |
 | Metadatos | Propiedades AMQP: `message_id` (id de la fila del outbox, para idempotencia), `type` (nombre del evento en PascalCase), `timestamp`, `content_type=application/json`, `delivery_mode=persistent` |
 | Colas | Una cola durable por microservicio: `ms-plan-nutricional.eventos`, `ms-catering.eventos` |
+| Dead letters (M2/M3) | La cola se declara con `x-dead-letter-exchange = nurtricenter.events.dlx` (direct) y su `ms-plan-nutricional.eventos.dlq`. Contrato incumplido → DLQ directo; fallo transitorio → un reintento y después DLQ; nunca requeue infinito |
 | Formatos | Ids UUID en texto, fechas `YYYY-MM-DD`, decimales como texto (`"2000.00"`). Los consumidores aceptan camelCase (productores .NET) y snake_case |
 
 **Tabla de routing keys del grupo**
@@ -103,8 +104,16 @@ transacción falla, el evento no debe existir (ver [§6](#6-cómo-se-implementar
 
 ### 3.2 `PlanNutricionalActualizado`
 
-**Cuándo:** después de cualquier cambio de estructura: agregar o eliminar un día,
-un tiempo de comida o una receta (también desde el catálogo).
+**Cuándo:** después de cualquier cambio de estructura: agregar o eliminar un tiempo de
+comida o una receta (también desde el catálogo), o vaciar un día.
+
+**Días (S18, decisión D4).** El plan nace con sus días `1..N` (N = duración), así que la lista
+`dias` trae siempre los N días, también los vacíos (`"tiempos_comida": []`). La forma del
+payload no cambió: solo hay días presentes antes.
+
+**Recetas como copia (K5, decisión D5).** Cada receta del plan es una copia instantánea de la
+del catálogo (nombre, instrucciones y porción): `receta_id` es el id de la copia dentro del
+plan, no el del catálogo. Si el catálogo cambia, el plan del paciente no cambia.
 
 Lleva el **plan completo** (*event-carried state transfer*): cocina no necesita
 consultar a BC3 para saber qué preparar, y si se pierde un evento intermedio, el
@@ -202,6 +211,8 @@ siguiente trae el estado entero. Por eso se emite **uno por cambio**, sin deltas
 }
 ```
 
+`cancelado_el` es la fecha de negocio de hoy en America/La_Paz (S21), tomada de un reloj inyectable.
+
 | Consumidor | Para qué lo usa |
 |---|---|
 | **ms-catering** | Desvincula el plan del calendario. **No** cancela el calendario: eso depende del contrato (BC4), no del plan. |
@@ -287,7 +298,7 @@ plan automáticamente: la decisión es del profesional.
 
 | Evento de dominio | Por qué no es de integración |
 |---|---|
-| `DiaAgregado`, `TiempoComidaAgregado`, `RecetaAgregada`, `RecetaEliminada` | Son pasos de edición. Hacia afuera viajan resumidos en `PlanNutricionalActualizado`. |
+| `TiempoComidaAgregado`, `RecetaAgregada`, `RecetaEliminada`, día vaciado | Son pasos de edición. Hacia afuera viajan resumidos en `PlanNutricionalActualizado`. (Desde S18 ya no existe «día agregado»: el plan nace con sus días.) |
 | `RecomendacionNutricionalModificada` | Es texto para el paciente; nadie fuera de BC3 decide nada con él. Si la app quiere avisar al paciente, la consulta por REST. |
 | `RecetaCatalogoCreada` / `Actualizada` / `Desactivada` | El catálogo es interno: cuando una receta entra a un plan, se **copia** al plan y viaja dentro de `PlanNutricionalActualizado`. |
 | `PlantillaPlanCreada` y su edición | Las plantillas son herramienta del nutricionista. Solo importa el plan resultante (`plantilla_origen_id`). |
@@ -305,9 +316,14 @@ plan automáticamente: la decisión es del profesional.
    `publicado_en`. Si RabbitMQ está caído, suma `intentos`, guarda `ultimo_error` y reintenta.
 3. **Consumidor idempotente** (`infrastructure/messaging/consumidor.py`): cola
    `ms-plan-nutricional.eventos` ← `servicio.contratado`, `contrato.cancelado`. Cada mensaje se
-   aplica en una transacción junto con su fila en `eventos_procesados` (inbox): un duplicado se ignora.
-   Con `ASESORAMIENTO` se registra en `asesoramientos_habilitados`; `contrato.cancelado` lo desactiva.
-4. **Esquema:** `migraciones/001_mensajeria.sql` (también incluido en `bd-ms-plan-nutricional.sql`).
+   aplica en una transacción junto con su fila en `eventos_procesados` (inbox, M5): un duplicado se
+   ignora y, si el manejador falla, no queda ni el efecto ni el inbox. Con `ASESORAMIENTO` se registra
+   en `asesoramientos_habilitados`; `contrato.cancelado` lo desactiva.
+   **Dead letters (M2/M3):** `decidir(error, redelivered)` decide `ack`, un reintento o la DLQ
+   `ms-plan-nutricional.eventos.dlq`. Una cola existente sin argumentos debe borrarse una vez
+   (PRECONDITION_FAILED al declararla con la DLX).
+4. **Esquema:** `migraciones/001_mensajeria.sql` y `migraciones/002_auditoria.sql` (fechas de
+   auditoría, S23), ambos incluidos en `bd-ms-plan-nutricional.sql` para bases nuevas.
 
 ## 7. Integraciones síncronas que ya existen (REST, con contrato Pact)
 

@@ -22,7 +22,8 @@ class Settings(BaseSettings):
     outbox_intervalo_segundos: float = 2.0
 
     # Seguridad: el token lo emite el api-gateway; aquí se valida con el mismo secreto e issuer.
-    auth_habilitada: bool = False
+    # S2: activada por defecto; apagarla exige AUTH_HABILITADA=false (solo desarrollo).
+    auth_habilitada: bool = True
     jwt_secret: str = "nurtricenter-secreto-compartido-2026"
     jwt_algorithm: str = "HS256"
     jwt_issuer: str = "nurtricenter-gateway"

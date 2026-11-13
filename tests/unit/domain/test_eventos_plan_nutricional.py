@@ -17,6 +17,9 @@ from plan_nutricional.domain.model.eventos import (
 )
 
 
+HOY = date(2026, 3, 10)
+
+
 def _tipos(eventos) -> list[type]:
     return [type(e) for e in eventos]
 
@@ -48,7 +51,6 @@ def test_varios_cambios_de_estructura_anotan_un_solo_plan_actualizado(construir_
     plan.extraer_eventos()
 
     # Act
-    plan.agregar_dia(1)
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan.agregar_receta(
         1, TipoTiempoComida.DESAYUNO, "Avena", "Avena con fruta", "Cocer 5 minutos",
@@ -62,14 +64,14 @@ def test_varios_cambios_de_estructura_anotan_un_solo_plan_actualizado(construir_
 @pytest.mark.parametrize(
     "operacion",
     [
-        lambda p: p.eliminar_dia(1),
+        lambda p: p.vaciar_dia(1),
         lambda p: p.eliminar_tiempo_comida(1, TipoTiempoComida.DESAYUNO),
     ],
-    ids=["eliminar_dia", "eliminar_tiempo_comida"],
+    ids=["vaciar_dia", "eliminar_tiempo_comida"],
 )
 def test_eliminar_estructura_anota_plan_actualizado(construir_plan, operacion):
     # Arrange
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan.extraer_eventos()
 
@@ -82,7 +84,7 @@ def test_eliminar_estructura_anota_plan_actualizado(construir_plan, operacion):
 
 def test_eliminar_receta_anota_plan_actualizado(construir_plan):
     # Arrange
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     receta = plan.agregar_receta(
         1, TipoTiempoComida.DESAYUNO, "Avena", "d", "i", Decimal("1"), "gr"
@@ -115,7 +117,7 @@ def test_operacion_rechazada_no_anota_eventos(construir_plan):
 
     # Act / Assert
     with pytest.raises(DiaFueraDeDuracionError):
-        plan.agregar_dia(16)
+        plan.agregar_tiempo_comida(16, TipoTiempoComida.DESAYUNO)
     assert plan.eventos == []
 
 
@@ -125,24 +127,24 @@ def test_finalizar_plan_anota_plan_finalizado_con_su_fecha_fin(construir_plan):
     plan.extraer_eventos()
 
     # Act
-    plan.cambiar_estado(EstadoPlan.FINALIZADO)
+    plan.cambiar_estado(EstadoPlan.FINALIZADO, HOY)
 
     # Assert
     assert _tipos(plan.eventos) == [PlanNutricionalFinalizado]
     assert plan.eventos[0].fecha_fin == date(2026, 1, 15)
 
 
-def test_cancelar_plan_anota_plan_cancelado(construir_plan):
-    # Arrange
+def test_cancelar_plan_anota_plan_cancelado_con_la_fecha_que_recibe(construir_plan):
+    # Arrange — S21: la fecha de negocio la decide el caso de uso con el reloj, no el dominio
     plan = construir_plan()
     plan.extraer_eventos()
 
     # Act
-    plan.cancelar()
+    plan.cancelar(HOY)
 
     # Assert
     assert _tipos(plan.eventos) == [PlanNutricionalCancelado]
-    assert isinstance(plan.eventos[0].cancelado_el, date)
+    assert plan.eventos[0].cancelado_el == HOY
 
 
 def test_transicion_invalida_no_anota_eventos(construir_plan):
@@ -152,5 +154,5 @@ def test_transicion_invalida_no_anota_eventos(construir_plan):
 
     # Act / Assert
     with pytest.raises(TransicionEstadoInvalidaError):
-        plan.finalizar()
+        plan.finalizar(HOY)
     assert plan.eventos == []

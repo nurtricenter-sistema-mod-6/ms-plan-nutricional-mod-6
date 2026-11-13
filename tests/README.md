@@ -3,16 +3,16 @@
 Suite de pruebas del BC3 – Planificación Nutricional. Recoge tres talleres
 aplicados al caso de estudio del proyecto final:
 
-- **Taller de Unit Tests** → `tests/unit/` — 265 tests, sin base de datos.
-- **Taller de Integration Tests** → `tests/integration/` — 21 tests contra la API
+- **Taller de Unit Tests** → `tests/unit/` — 388 tests, sin base de datos.
+- **Taller de Integration Tests** → `tests/integration/` — 66 tests contra la API
   y PostgreSQL reales, más 13 que validan el propio entorno
   (ver [sección 10](#10-pruebas-de-integración)).
 - **Taller de Contract Testing (Pact)** → `tests/contract/` — 5 interacciones
   consumer, 1 verificación de provider y 12 tests que validan el entorno
   (ver [sección 11](#11-contract-testing-con-pact)).
 
-**299 tests · 82 % de cobertura solo con las unitarias · 89 % con la suite
-completa** (ver [sección 7](#7-cobertura), que explica por qué son dos números y
+**485 tests · 81 % de cobertura solo con las unitarias** (medición de la parte P6 del plan
+de adecuación; los números de las secciones 7 y 8 son de la entrega anterior) (ver [sección 7](#7-cobertura), que explica por qué son dos números y
 no uno), además de **5 interacciones consumer, 1 verificación de provider y 12
 tests que validan el entorno** (ver [sección 11](#11-contract-testing-con-pact)).
 
@@ -22,11 +22,11 @@ tests que validan el entorno** (ver [sección 11](#11-contract-testing-con-pact)
 
 | Capa | Pruebas unitarias | Pruebas de integración |
 |---|---|---|
-| `domain/` | **Sí** — 121 tests, con objetos reales | Indirectamente, a través de la API |
-| `application/use_cases/` | **Sí** — 102 tests, repositorios mockeados | Indirectamente, a través de la API |
-| `infrastructure/` — gateways | **Sí** — 5 tests, el mock no hace red | — |
+| `domain/` | **Sí** — 131 tests, con objetos reales | Indirectamente, a través de la API |
+| `application/use_cases/` | **Sí** — 101 tests, repositorios mockeados | Indirectamente, a través de la API |
+| `infrastructure/` — gateways, consumidor (M2/M3), relay, reloj, auditoría, mapeo ORM | **Sí** — 54 tests, sin red ni base de datos | Inbox + efecto en una transacción (`test_consumidor_inbox.py`) |
 | `infrastructure/` — repositorios | No — requiere PostgreSQL | **Sí** — mapeo ORM ↔ dominio y `commit`/`rollback` |
-| `presentation/` — mappers, excepciones, composición | **Sí** — 36 tests, sin HTTP ni base de datos | — |
+| `presentation/` — mappers, pipeline de errores, seguridad, composición | **Sí** — 102 tests, sin HTTP ni base de datos | — |
 | `presentation/` — cuerpos de endpoint | No — es la frontera HTTP | **Sí** — routers, `Depends` y errores en petición real |
 
 La división es deliberada: **cada capa se prueba con la herramienta que le
@@ -73,7 +73,7 @@ uv run pytest -k "duplicado" -v
 >
 > **Las de integración sí lo necesitan**, pero no rompen la suite si falta: se
 > marcan como `skipped`. Con la base apagada, `uv run pytest` reporta
-> `277 passed, 21 skipped`.
+> los 66 de integración como `skipped`.
 
 ### Cobertura
 
@@ -306,7 +306,19 @@ completa de transiciones de estado (7 combinaciones inválidas) en un solo test.
 
 ## 6. Inventario de la suite
 
-### Capa unitaria — 265 tests
+> **Actualización P6 (plan de adecuación).** Desde S18 el plan nace con sus días 1..N:
+> `test_agregar_dia.py` se eliminó (el caso de uso ya no existe) y `test_eliminar_dia.py`
+> pasó a ser `test_vaciar_dia.py`. Nuevos: `unit/infrastructure/test_reloj.py`,
+> `test_mapeo_orm.py`, `test_auditoria.py`; `unit/presentation/test_exception_handlers.py`
+> verifica ahora el cuerpo `{codigo, mensaje}` (S19) y el pipeline completo, y
+> `test_security.py` la autenticación por defecto y la pertenencia por `paciente_id`.
+> En integración: `test_errores_y_seguridad.py`, `test_auditoria_api.py` y
+> `test_consumidor_inbox.py`. Recuento actual por carpeta: dominio 131, aplicación 101,
+> presentación 102, infraestructura 54, integración 79 (66 + 13 del guardián) y contrato 18
+> (6 + 12 del guardián): **485 tests**. La tabla de abajo es el inventario de la entrega
+> anterior, por archivo.
+
+### Capa unitaria — 265 tests (entrega anterior)
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
@@ -320,7 +332,7 @@ completa de transiciones de estado (7 combinaciones inválidas) en un solo test.
 | **Subtotal dominio** | **121** | |
 | `unit/application/` — 22 archivos, uno por caso de uso | 102 | Los 22 casos de uso y los 7 query handlers: camino feliz + **todas** las ramas de error, siempre con `guardar.assert_not_awaited()` |
 | **Subtotal aplicación** | **102** | |
-| `unit/presentation/test_exception_handlers.py` | 24 | Tabla excepción de dominio → `(status, tipo)`, y que ninguna excepción se quede sin manejador |
+| `unit/presentation/test_exception_handlers.py` | 24 | Tabla excepción de dominio → `(status, codigo)`, y que ninguna excepción se quede sin manejador |
 | `unit/presentation/test_mappers.py` | 8 | Las 9 funciones dominio → Pydantic: aplanado de VO y jerarquía anidada |
 | `unit/presentation/test_composicion_de_la_app.py` | 5 | Routers montados, contrato OpenAPI, inyección por puerto, engine ↔ settings |
 | `unit/infrastructure/test_paciente_gateway_mock.py` | 5 | Gateway de pacientes: determinismo y cumplimiento del puerto |
@@ -337,15 +349,15 @@ Archivos del bloque de aplicación: `test_crear_plan`, `test_agregar_dia`,
 `test_agregar_plantilla_receta`, `test_eliminar_plantilla_receta`, más
 `test_queries`, `test_catalogo_queries` y `test_plantilla_queries`.
 
-### Capa de integración — 34 tests
+### Capa de integración — 34 tests (entrega anterior)
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
-| `integration/test_planes_api_flujo_incorrecto.py` | 13 | Errores 404 / 409 / 422 y ausencia de escritura tras el fallo |
+| `integration/test_planes_api_flujo_incorrecto.py` | 13 | Errores 404 / 409 / 400 y ausencia de escritura tras el fallo |
 | `integration/test_convenciones_del_entorno.py` | 13 | Guardián: mocks, borrados, aislamiento, naming, Postman |
 | `integration/test_planes_api_flujo_correcto.py` | 8 | Ciclo de vida completo del plan, consultas y aislamiento |
 
-**Total: 299 tests.**
+**Total de la entrega anterior: 299 tests** (hoy 485, ver la nota de arriba).
 
 ---
 
@@ -586,8 +598,8 @@ pueden ver, por buenas que sean:
 1. **El mapeo dominio ↔ ORM.** Que `plan_repository_impl.py` sabe guardar la
    jerarquía plan → día → tiempo de comida → receta y volver a reconstruirla.
 2. **La traducción de errores.** Que `exception_handlers.py` convierte cada
-   excepción de dominio en el status HTTP y el código `tipo` que promete el
-   README (404 / 409 / 422).
+   excepción de dominio en el status HTTP y el `codigo` del cuerpo
+   `{codigo, mensaje}` que promete el README (404 / 409 / 400; nunca 422).
 3. **El `commit` y el `rollback`.** Que tras un error no queda nada escrito.
 
 ### 10.2 Los dos flujos
@@ -597,8 +609,7 @@ uno solo y largo, deliberadamente: partirlo rompería lo que se quiere demostrar
 que es que el estado sobrevive de una petición a la siguiente.
 
 ```
-POST   /planes                                             → 201  (guarda plan_id)
-POST   /planes/{id}/dias                     {numero_dia: 1}   → 204
+POST   /planes                                             → 201  (guarda plan_id; nace con 15 días)
 POST   /planes/{id}/dias/1/tiempos           {tipo: DESAYUNO}  → 204
 POST   /planes/{id}/dias/1/tiempos/DESAYUNO/recetas  {...}     → 204
 GET    /planes/{id}                                        → 200  jerarquía completa
@@ -607,23 +618,22 @@ PATCH  /planes/{id}/estado          {nuevo_estado: FINALIZADO} → 204  + GET lo
 ```
 
 **Flujo incorrecto** (`test_planes_api_flujo_incorrecto.py`). Cada test viola una
-regla y comprueba el status y el `tipo` devueltos:
+regla y comprueba el status y el `codigo` devueltos:
 
 | Escenario | Respuesta |
 |---|---|
-| Obtener un plan inexistente | 404 |
-| Agregar un día a un plan inexistente | 404 `PLAN_NO_ENCONTRADO` |
-| Agregar un tiempo de comida a un día inexistente | 404 `DIA_NO_ENCONTRADO` |
-| Agregar un día duplicado | 409 `DIA_DUPLICADO` |
+| Obtener un plan inexistente | 404 `PLAN_NO_ENCONTRADO` |
+| Agregar un tiempo de comida a un plan inexistente | 404 `PLAN_NO_ENCONTRADO` |
+| `POST /planes/{id}/dias` (ya no existe, S18) | 404 `RECURSO_NO_ENCONTRADO` |
 | Agregar un tiempo de comida duplicado | 409 `TIEMPO_COMIDA_DUPLICADO` |
 | Agregar una receta con nombre duplicado en mayúsculas | 409 `RECETA_DUPLICADA` |
-| Modificar un plan FINALIZADO | 409 `PLAN_NO_MODIFICABLE` |
+| Agregar un tiempo de comida a un plan FINALIZADO / vaciar un día de un plan CANCELADO | 409 `PLAN_NO_MODIFICABLE` |
 | Reactivar un plan FINALIZADO | 409 `TRANSICION_ESTADO_INVALIDA` |
-| Agregar el día 16 a un plan de 15 días | 422 `DIA_FUERA_DE_DURACION` |
-| Crear un plan de 20 días | 422 `VALOR_INVALIDO` |
-| Crear un plan con la recomendación vacía | 422 `VALOR_INVALIDO` |
-| Crear un plan sin `paciente_id` | 422 de Pydantic |
-| Usar un tiempo de comida `BRUNCH` | 422 de Pydantic |
+| Operar sobre el día 16 de un plan de 15 días | 400 `DIA_FUERA_DE_DURACION` |
+| Crear un plan de 20 días | 400 `VALOR_INVALIDO` |
+| Crear un plan con la recomendación vacía | 400 `VALOR_INVALIDO` |
+| Crear un plan sin `paciente_id` | 400 `SOLICITUD_INVALIDA` |
+| Usar un tiempo de comida `BRUNCH` | 400 `SOLICITUD_INVALIDA` |
 
 > **La regla del camino de error, versión integrada.** En las unitarias, cada
 > rama de error termina en `plan_repo_mock.guardar.assert_not_awaited()`. Aquí el
@@ -712,7 +722,7 @@ uv run pytest
 ```
 
 Sin Docker no falla nada: la fixture detecta que PostgreSQL no responde y hace
-`pytest.skip`, con lo que `uv run pytest` reporta `277 passed, 21 skipped`.
+`pytest.skip`, y `uv run pytest` reporta las de integración como `skipped`.
 El guardián del entorno sigue corriendo, porque no toca la base.
 
 Para apuntar a otro servidor, `TEST_DATABASE_URL` tiene prioridad sobre

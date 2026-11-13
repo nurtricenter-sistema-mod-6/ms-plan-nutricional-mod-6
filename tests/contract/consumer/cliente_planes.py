@@ -15,12 +15,14 @@ class PlanNoEncontrado(Exception):
 
 
 class ClientePlanes:
-    def __init__(self, base_url: str) -> None:
+    def __init__(self, base_url: str, token: str) -> None:
         self._base_url = str(base_url).rstrip("/")
+        # S2: ms-plan-nutricional exige el JWT del api-gateway en todos los endpoints.
+        self._cabeceras = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
 
     async def obtener_plan(self, plan_id: UUID) -> dict:
         async with httpx.AsyncClient(base_url=self._base_url) as client:
-            respuesta = await client.get(f"/planes/{plan_id}", headers={"Accept": "application/json"})
+            respuesta = await client.get(f"/planes/{plan_id}", headers=self._cabeceras)
         if respuesta.status_code == 404:
             raise PlanNoEncontrado(str(plan_id))
         respuesta.raise_for_status()
@@ -28,8 +30,6 @@ class ClientePlanes:
 
     async def obtener_planes_paciente(self, paciente_id: UUID) -> list[dict]:
         async with httpx.AsyncClient(base_url=self._base_url) as client:
-            respuesta = await client.get(
-                f"/planes/paciente/{paciente_id}", headers={"Accept": "application/json"}
-            )
+            respuesta = await client.get(f"/planes/paciente/{paciente_id}", headers=self._cabeceras)
         respuesta.raise_for_status()
         return respuesta.json()

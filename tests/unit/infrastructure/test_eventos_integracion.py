@@ -1,4 +1,5 @@
 """Los payloads respetan los contratos de Eventos_Integracion_NUR-TRICENTER.docx (sección 2)."""
+from datetime import date
 from decimal import Decimal
 
 from plan_nutricional.domain.model import TipoTiempoComida
@@ -38,7 +39,6 @@ def test_plan_actualizado_lleva_el_plan_completo_con_la_fecha_de_cada_dia(constr
     # Arrange
     plan = construir_plan()
     plan.extraer_eventos()
-    plan.agregar_dia(3)
     plan.agregar_tiempo_comida(3, TipoTiempoComida.DESAYUNO)
     receta = plan.agregar_receta(
         3, TipoTiempoComida.DESAYUNO, "Avena con frutas", "d", "Cocer la avena",
@@ -50,7 +50,12 @@ def test_plan_actualizado_lleva_el_plan_completo_con_la_fecha_de_cada_dia(constr
 
     # Assert
     assert mensaje.routing_key == "plan_nutricional.actualizado"
-    assert mensaje.payload["dias"] == [
+    # El plan nace con sus 15 días (I-P): los que no tienen comidas viajan vacíos.
+    assert [d["numero_dia"] for d in mensaje.payload["dias"]] == list(range(1, 16))
+    assert mensaje.payload["dias"][0] == {
+        "numero_dia": 1, "fecha": "2026-01-01", "tiempos_comida": []
+    }
+    assert mensaje.payload["dias"][2:3] == [
         {
             "numero_dia": 3,
             "fecha": "2026-01-03",
@@ -76,7 +81,7 @@ def test_plan_finalizado_se_publica_con_su_fecha_fin(construir_plan):
     # Arrange
     plan = construir_plan()
     plan.extraer_eventos()
-    plan.finalizar()
+    plan.finalizar(date(2026, 1, 15))
 
     # Act
     mensaje = a_mensaje(plan.extraer_eventos()[0], plan)
@@ -94,7 +99,7 @@ def test_plan_cancelado_se_publica_con_la_fecha_de_cancelacion(construir_plan):
     # Arrange
     plan = construir_plan()
     plan.extraer_eventos()
-    plan.cancelar()
+    plan.cancelar(date(2026, 1, 8))
     evento = plan.extraer_eventos()[0]
 
     # Act
@@ -102,4 +107,4 @@ def test_plan_cancelado_se_publica_con_la_fecha_de_cancelacion(construir_plan):
 
     # Assert
     assert mensaje.routing_key == "plan_nutricional.cancelado"
-    assert mensaje.payload["cancelado_el"] == evento.cancelado_el.isoformat()
+    assert mensaje.payload["cancelado_el"] == "2026-01-08"

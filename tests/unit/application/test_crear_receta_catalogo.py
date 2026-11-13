@@ -1,8 +1,9 @@
 """Pruebas del caso de uso `CrearRecetaCatalogoUseCase`.
 
 Es el caso de uso más simple del microservicio: construye el agregado con la
-factoría del dominio y lo persiste. No hay `obtener_por_id` previo, así que la
-única rama de error es la validación del propio agregado.
+factoría del dominio y lo persiste. Antes comprueba que el nombre no esté ocupado:
+la base tiene una restricción única y, sin la comprobación, el duplicado llegaba
+al cliente como un 500 (S19).
 """
 
 from decimal import Decimal
@@ -13,6 +14,7 @@ from plan_nutricional.application.commands.commands import CrearRecetaCatalogoCo
 from plan_nutricional.application.use_cases.crear_receta_catalogo import (
     CrearRecetaCatalogoUseCase,
 )
+from plan_nutricional.domain.exceptions import RecetaCatalogoDuplicadaError
 
 
 def _comando(nombre: str = "Avena con frutas") -> CrearRecetaCatalogoCommand:
@@ -72,4 +74,19 @@ async def test_crear_una_receta_de_catalogo_con_porcion_negativa_no_persiste_nad
     with pytest.raises(ValueError):
         await caso_de_uso.ejecutar(comando)
 
+    catalogo_repo_mock.guardar.assert_not_awaited()
+
+
+async def test_crear_una_receta_con_un_nombre_ya_usado_lanza_duplicada_y_no_persiste(
+    catalogo_repo_mock,
+):
+    # Arrange
+    catalogo_repo_mock.existe_con_nombre.return_value = True
+    caso_de_uso = CrearRecetaCatalogoUseCase(catalogo_repo_mock)
+
+    # Act / Assert
+    with pytest.raises(RecetaCatalogoDuplicadaError):
+        await caso_de_uso.ejecutar(_comando("Avena con frutas"))
+
+    catalogo_repo_mock.existe_con_nombre.assert_awaited_once_with("Avena con frutas")
     catalogo_repo_mock.guardar.assert_not_awaited()

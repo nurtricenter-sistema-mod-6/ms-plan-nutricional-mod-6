@@ -15,7 +15,7 @@ from plan_nutricional.application.use_cases.agregar_tiempo_comida import (
     AgregarTiempoComidaUseCase,
 )
 from plan_nutricional.domain.exceptions import (
-    DiaNoEncontradoError,
+    DiaFueraDeDuracionError,
     PlanNoEncontradoError,
     TiempoComidaDuplicadoError,
 )
@@ -26,7 +26,7 @@ async def test_agregar_un_tiempo_de_comida_valido_lo_devuelve_y_persiste_el_plan
     plan_repo_mock, construir_plan
 ):
     # Arrange
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = AgregarTiempoComidaUseCase(plan_repo_mock)
 
@@ -62,19 +62,19 @@ async def test_agregar_un_tiempo_de_comida_en_plan_inexistente_lanza_error_y_no_
     plan_repo_mock.guardar.assert_not_awaited()
 
 
-async def test_agregar_un_tiempo_de_comida_en_un_dia_no_agregado_propaga_el_error(
+async def test_agregar_un_tiempo_de_comida_en_un_dia_fuera_de_la_duracion_propaga_el_error(
     plan_repo_mock, construir_plan
 ):
-    # Arrange — el plan existe, pero el día 5 nunca se agregó
-    plan = construir_plan(dias=[1])
+    # Arrange — el plan de 15 días no tiene día 16 (I-P)
+    plan = construir_plan()
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = AgregarTiempoComidaUseCase(plan_repo_mock)
 
     # Act / Assert
-    with pytest.raises(DiaNoEncontradoError):
+    with pytest.raises(DiaFueraDeDuracionError):
         await caso_de_uso.ejecutar(
             AgregarTiempoComidaCommand(
-                plan_id=plan.id, numero_dia=5, tipo=TipoTiempoComida.CENA
+                plan_id=plan.id, numero_dia=16, tipo=TipoTiempoComida.CENA
             )
         )
 
@@ -85,7 +85,7 @@ async def test_agregar_dos_veces_el_mismo_tiempo_de_comida_lanza_duplicado_y_no_
     plan_repo_mock, construir_plan
 ):
     # Arrange — el día ya tiene DESAYUNO
-    plan = construir_plan(dias=[1])
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan_repo_mock.obtener_por_id.return_value = plan
     caso_de_uso = AgregarTiempoComidaUseCase(plan_repo_mock)

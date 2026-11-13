@@ -1,190 +1,191 @@
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+"""Pipeline de errores HTTP (S19): todo error responde `{"codigo": "...", "mensaje": "..."}`.
 
-from plan_nutricional.domain.exceptions import (
-    DiaDuplicadoError,
-    DiaFueraDeDuracionError,
-    DiaNoEncontradoError,
-    PacienteNoEncontradoError,
-    PlanNoEncontradoError,
-    PlanNoModificableError,
-    PlantillaDiaDuplicadoError,
-    PlantillaDiaFueraDeDuracionError,
-    PlantillaDiaNoEncontradoError,
-    PlantillaNoEncontradaError,
-    PlantillaRecetaNoEncontradaError,
-    PlantillaTiempoComidaDuplicadoError,
-    PlantillaTiempoComidaNoEncontradoError,
-    RecetaCatalogoInactivaError,
-    RecetaCatalogoNoEncontradaError,
-    RecetaDuplicadaError,
-    RecetaNoEncontradaError,
-    TiempoComidaDuplicadoError,
-    TiempoComidaNoEncontradoError,
-    TransicionEstadoInvalidaError,
+Mismo patrón que ms-catering (`presentation/api/errores.py`):
+
+- Regla de negocio o entrada inválida → 400 (nunca 422).
+- Recurso inexistente → 404 · conflicto de estado o de datos → 409.
+- Sin token → 401 · rol insuficiente o recurso ajeno → 403.
+- Base de datos inalcanzable → 503 `SERVICIO_NO_DISPONIBLE`.
+- Cualquier otra excepción es un bug: 500 `ERROR_INTERNO` con mensaje fijo, sin detalles.
+
+Cada excepción de dominio trae su `codigo`; `STATUS_POR_CODIGO` decide el status y lo
+que no figura ahí es 400. Se registra un manejador por cada excepción declarada en
+`domain.exceptions` (un test exige que ninguna quede sin manejador).
+"""
+import logging
+
+import asyncpg
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as TimeoutDelPool
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from plan_nutricional.domain import exceptions as excepciones_de_dominio
+from plan_nutricional.domain.exceptions import PlanNutricionalDomainError
+
+logger = logging.getLogger(__name__)
+
+MENSAJE_ERROR_INTERNO = "Ocurrió un error interno. Intente nuevamente más tarde."
+MENSAJE_SERVICIO_NO_DISPONIBLE = "El servicio no está disponible en este momento. Intente más tarde."
+MENSAJE_CONFLICTO_DE_DATOS = "La operación entra en conflicto con los datos existentes."
+
+# Única tabla de errores de dominio: `codigo` → status HTTP. Lo que no figura aquí es 400.
+STATUS_POR_CODIGO: dict[str, int] = {
+    "PLAN_NO_ENCONTRADO": 404,
+    "PACIENTE_NO_ENCONTRADO": 404,
+    "DIA_NO_ENCONTRADO": 404,
+    "TIEMPO_COMIDA_NO_ENCONTRADO": 404,
+    "RECETA_NO_ENCONTRADA": 404,
+    "RECETA_CATALOGO_NO_ENCONTRADA": 404,
+    "PLANTILLA_NO_ENCONTRADA": 404,
+    "PLANTILLA_DIA_NO_ENCONTRADO": 404,
+    "PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO": 404,
+    "PLANTILLA_RECETA_NO_ENCONTRADA": 404,
+    "PLAN_NO_MODIFICABLE": 409,
+    "TRANSICION_ESTADO_INVALIDA": 409,
+    "TIEMPO_COMIDA_DUPLICADO": 409,
+    "RECETA_DUPLICADA": 409,
+    "RECETA_CATALOGO_INACTIVA": 409,
+    "RECETA_CATALOGO_DUPLICADA": 409,
+    "PLANTILLA_DUPLICADA": 409,
+    "PLANTILLA_DIA_DUPLICADO": 409,
+    "PLANTILLA_TIEMPO_COMIDA_DUPLICADO": 409,
+    # 400 explícitos (reglas de negocio): DIA_FUERA_DE_DURACION, PLANTILLA_DIA_FUERA_DE_DURACION.
+}
+
+# Código y mensaje de un `HTTPException` que no trae los suyos (ruta inexistente, 405…).
+_POR_STATUS: dict[int, tuple[str, str]] = {
+    400: ("SOLICITUD_INVALIDA", "La solicitud no es válida."),
+    401: ("NO_AUTENTICADO", "Se requiere autenticación."),
+    403: ("ACCESO_DENEGADO", "No tiene permiso para realizar esta operación."),
+    404: ("RECURSO_NO_ENCONTRADO", "El recurso solicitado no existe."),
+    405: ("METODO_NO_PERMITIDO", "El método HTTP no está permitido en este recurso."),
+    409: ("CONFLICTO_DE_DATOS", MENSAJE_CONFLICTO_DE_DATOS),
+    503: ("SERVICIO_NO_DISPONIBLE", MENSAJE_SERVICIO_NO_DISPONIBLE),
+}
+
+# Excepciones que significan "la base no responde" (S19: 503, no 500).
+_ERRORES_DE_CONEXION: tuple[type[BaseException], ...] = (
+    OSError,  # incluye ConnectionError y TimeoutError
+    TimeoutDelPool,
+    asyncpg.exceptions.PostgresConnectionError,
+    asyncpg.exceptions.CannotConnectNowError,
+    asyncpg.exceptions.AdminShutdownError,
+    asyncpg.exceptions.CrashShutdownError,
 )
 
 
+class ErrorHttp(HTTPException):
+    """`HTTPException` con `codigo` propio: lo lanzan la seguridad, los routers y `/health`."""
+
+    def __init__(
+        self, status_code: int, codigo: str, mensaje: str, headers: dict[str, str] | None = None
+    ) -> None:
+        super().__init__(status_code=status_code, detail=mensaje, headers=headers)
+        self.codigo = codigo
+
+
+def respuesta_de_error(
+    status_code: int, codigo: str, mensaje: str, headers: dict[str, str] | None = None
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code, content={"codigo": codigo, "mensaje": mensaje}, headers=headers
+    )
+
+
+def _servicio_no_disponible() -> JSONResponse:
+    return respuesta_de_error(503, "SERVICIO_NO_DISPONIBLE", MENSAJE_SERVICIO_NO_DISPONIBLE)
+
+
+def _error_interno() -> JSONResponse:
+    return respuesta_de_error(500, "ERROR_INTERNO", MENSAJE_ERROR_INTERNO)
+
+
+async def manejar_error_de_dominio(_: Request, exc: PlanNutricionalDomainError) -> JSONResponse:
+    return respuesta_de_error(STATUS_POR_CODIGO.get(exc.codigo, 400), exc.codigo, str(exc))
+
+
+async def manejar_validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
+    detalles = "; ".join(
+        f"{'.'.join(str(parte) for parte in error.get('loc', ()))}: {error.get('msg', '')}"
+        for error in exc.errors()
+    )
+    return respuesta_de_error(400, "SOLICITUD_INVALIDA", f"Solicitud inválida. {detalles}".strip())
+
+
+async def manejar_valor_invalido(request: Request, exc: ValueError) -> JSONResponse:
+    # Los value objects del dominio validan su entrada con ValueError (duración 15/30,
+    # porción > 0, recomendación vacía…). Un `ValidationError` de Pydantic aquí no viene del
+    # cliente (eso es RequestValidationError): es un modelo de respuesta mal construido, un bug.
+    if isinstance(exc, ValidationError):
+        return await manejar_error_inesperado(request, exc)
+    return respuesta_de_error(400, "VALOR_INVALIDO", str(exc))
+
+
+async def manejar_http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    codigo = getattr(exc, "codigo", None)
+    if codigo is not None:
+        mensaje = str(exc.detail)
+    else:
+        codigo, mensaje = _POR_STATUS.get(
+            exc.status_code,
+            ("SOLICITUD_INVALIDA", "La solicitud no es válida.")
+            if exc.status_code < 500
+            else ("ERROR_INTERNO", MENSAJE_ERROR_INTERNO),
+        )
+    return respuesta_de_error(exc.status_code, codigo, mensaje, getattr(exc, "headers", None))
+
+
+def _sqlstate(exc: DBAPIError) -> str:
+    """SQLSTATE de PostgreSQL; el adaptador de asyncpg lo deja en `orig.sqlstate`."""
+    valor = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+    return valor if isinstance(valor, str) else ""
+
+
+async def manejar_error_de_base(request: Request, exc: DBAPIError) -> JSONResponse:
+    # El adaptador de asyncpg no siempre usa la subclase de SQLAlchemy: se mira también la
+    # clase SQLSTATE (22 datos, 23 integridad, 08 conexión, 57P apagado del servidor).
+    sqlstate = _sqlstate(exc)
+    if isinstance(exc, IntegrityError) or sqlstate.startswith("23"):
+        return respuesta_de_error(409, "CONFLICTO_DE_DATOS", MENSAJE_CONFLICTO_DE_DATOS)
+    if isinstance(exc, DataError) or sqlstate.startswith("22"):
+        # La base rechaza un valor del cliente (texto más largo que la columna, número fuera
+        # de rango, carácter NUL…).
+        return respuesta_de_error(
+            400, "SOLICITUD_INVALIDA", "Algún valor de la solicitud no es válido para el sistema."
+        )
+    if (
+        isinstance(exc, (OperationalError, InterfaceError))
+        or exc.connection_invalidated
+        or sqlstate.startswith(("08", "57P"))
+    ):
+        logger.warning("Base de datos no disponible en %s: %s", request.url.path, exc)
+        return _servicio_no_disponible()
+    return await manejar_error_inesperado(request, exc)
+
+
+async def manejar_conexion_caida(request: Request, exc: Exception) -> JSONResponse:
+    logger.warning("Dependencia no disponible en %s: %r", request.url.path, exc)
+    return _servicio_no_disponible()
+
+
+async def manejar_error_inesperado(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Error no controlado en %s %s", request.method, request.url.path, exc_info=exc)
+    return _error_interno()
+
+
 def register_exception_handlers(app: FastAPI) -> None:
-    @app.exception_handler(PlanNoEncontradoError)
-    async def plan_no_encontrado_handler(request: Request, exc: PlanNoEncontradoError):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "PLAN_NO_ENCONTRADO"},
-        )
-
-    @app.exception_handler(PacienteNoEncontradoError)
-    async def paciente_no_encontrado_handler(request: Request, exc: PacienteNoEncontradoError):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "PACIENTE_NO_ENCONTRADO"},
-        )
-
-    @app.exception_handler(DiaNoEncontradoError)
-    async def dia_no_encontrado_handler(request: Request, exc: DiaNoEncontradoError):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "DIA_NO_ENCONTRADO"},
-        )
-
-    @app.exception_handler(TiempoComidaNoEncontradoError)
-    async def tiempo_comida_no_encontrado_handler(
-        request: Request, exc: TiempoComidaNoEncontradoError
-    ):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "TIEMPO_COMIDA_NO_ENCONTRADO"},
-        )
-
-    @app.exception_handler(RecetaNoEncontradaError)
-    async def receta_no_encontrada_handler(request: Request, exc: RecetaNoEncontradaError):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "RECETA_NO_ENCONTRADA"},
-        )
-
-    @app.exception_handler(PlanNoModificableError)
-    async def plan_no_modificable_handler(request: Request, exc: PlanNoModificableError):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "PLAN_NO_MODIFICABLE"},
-        )
-
-    @app.exception_handler(TransicionEstadoInvalidaError)
-    async def transicion_estado_invalida_handler(
-        request: Request, exc: TransicionEstadoInvalidaError
-    ):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "TRANSICION_ESTADO_INVALIDA"},
-        )
-
-    @app.exception_handler(DiaDuplicadoError)
-    async def dia_duplicado_handler(request: Request, exc: DiaDuplicadoError):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "DIA_DUPLICADO"},
-        )
-
-    @app.exception_handler(TiempoComidaDuplicadoError)
-    async def tiempo_comida_duplicado_handler(request: Request, exc: TiempoComidaDuplicadoError):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "TIEMPO_COMIDA_DUPLICADO"},
-        )
-
-    @app.exception_handler(RecetaDuplicadaError)
-    async def receta_duplicada_handler(request: Request, exc: RecetaDuplicadaError):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "RECETA_DUPLICADA"},
-        )
-
-    @app.exception_handler(DiaFueraDeDuracionError)
-    async def dia_fuera_de_duracion_handler(request: Request, exc: DiaFueraDeDuracionError):
-        return JSONResponse(
-            status_code=422,
-            content={"detail": str(exc), "tipo": "DIA_FUERA_DE_DURACION"},
-        )
-
-    @app.exception_handler(RecetaCatalogoNoEncontradaError)
-    async def receta_catalogo_no_encontrada_handler(
-        request: Request, exc: RecetaCatalogoNoEncontradaError
-    ):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "RECETA_CATALOGO_NO_ENCONTRADA"},
-        )
-
-    @app.exception_handler(RecetaCatalogoInactivaError)
-    async def receta_catalogo_inactiva_handler(request: Request, exc: RecetaCatalogoInactivaError):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "RECETA_CATALOGO_INACTIVA"},
-        )
-
-    @app.exception_handler(PlantillaNoEncontradaError)
-    async def plantilla_no_encontrada_handler(request: Request, exc: PlantillaNoEncontradaError):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "PLANTILLA_NO_ENCONTRADA"},
-        )
-
-    @app.exception_handler(PlantillaDiaNoEncontradoError)
-    async def plantilla_dia_no_encontrado_handler(
-        request: Request, exc: PlantillaDiaNoEncontradoError
-    ):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "PLANTILLA_DIA_NO_ENCONTRADO"},
-        )
-
-    @app.exception_handler(PlantillaTiempoComidaNoEncontradoError)
-    async def plantilla_tiempo_comida_no_encontrado_handler(
-        request: Request, exc: PlantillaTiempoComidaNoEncontradoError
-    ):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO"},
-        )
-
-    @app.exception_handler(PlantillaRecetaNoEncontradaError)
-    async def plantilla_receta_no_encontrada_handler(
-        request: Request, exc: PlantillaRecetaNoEncontradaError
-    ):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": str(exc), "tipo": "PLANTILLA_RECETA_NO_ENCONTRADA"},
-        )
-
-    @app.exception_handler(PlantillaDiaDuplicadoError)
-    async def plantilla_dia_duplicado_handler(request: Request, exc: PlantillaDiaDuplicadoError):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "PLANTILLA_DIA_DUPLICADO"},
-        )
-
-    @app.exception_handler(PlantillaTiempoComidaDuplicadoError)
-    async def plantilla_tiempo_comida_duplicado_handler(
-        request: Request, exc: PlantillaTiempoComidaDuplicadoError
-    ):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "tipo": "PLANTILLA_TIEMPO_COMIDA_DUPLICADO"},
-        )
-
-    @app.exception_handler(PlantillaDiaFueraDeDuracionError)
-    async def plantilla_dia_fuera_de_duracion_handler(
-        request: Request, exc: PlantillaDiaFueraDeDuracionError
-    ):
-        return JSONResponse(
-            status_code=422,
-            content={"detail": str(exc), "tipo": "PLANTILLA_DIA_FUERA_DE_DURACION"},
-        )
-
-    @app.exception_handler(ValueError)
-    async def value_error_handler(request: Request, exc: ValueError):
-        return JSONResponse(
-            status_code=422,
-            content={"detail": str(exc), "tipo": "VALOR_INVALIDO"},
-        )
+    """Instala el pipeline en la app. El de `Exception` es el residual (ServerErrorMiddleware)."""
+    app.add_exception_handler(PlanNutricionalDomainError, manejar_error_de_dominio)
+    for nombre in excepciones_de_dominio.__all__:
+        app.add_exception_handler(getattr(excepciones_de_dominio, nombre), manejar_error_de_dominio)
+    app.add_exception_handler(RequestValidationError, manejar_validacion)
+    app.add_exception_handler(StarletteHTTPException, manejar_http)
+    app.add_exception_handler(ValueError, manejar_valor_invalido)
+    app.add_exception_handler(DBAPIError, manejar_error_de_base)
+    for clase in _ERRORES_DE_CONEXION:
+        app.add_exception_handler(clase, manejar_conexion_caida)
+    app.add_exception_handler(Exception, manejar_error_inesperado)

@@ -1,0 +1,553 @@
+"""Pruebas de integración del pipeline de errores (S19), la autenticación (S2), la
+pertenencia por `paciente_id` (S4, decisión D7) y el `/health` (H2).
+
+Todo pasa por la app FastAPI real sobre PostgreSQL, con el cliente de
+`conftest.py`: autenticación activada y token de `admin` por defecto. Cada test
+que necesita otro usuario manda su propio token con `emitir_token`.
+
+- **Ningún 500 por entrada del cliente**: un catálogo de peticiones malformadas
+  debe responder 4xx con el cuerpo `{codigo, mensaje}`. Incluye los 500 reales que
+  había antes de S19: nombre duplicado en catálogo o plantilla (restricción única),
+  textos más largos que su columna y números que desbordan `Numeric(10,2)`.
+- **Seguridad**: 401 sin token, 403 por rol, 403 de paciente sin `paciente_id` o
+  sobre un plan ajeno, y 200 sobre el propio.
+- **503 y 500 residual**: una base inalcanzable de verdad (puerto cerrado) y una
+  app de prueba con una ruta que falla.
+"""
+
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from plan_nutricional.infrastructure.config.settings import settings
+from plan_nutricional.infrastructure.persistence import get_db_session
+from plan_nutricional.presentation.api.exception_handlers import (
+    MENSAJE_ERROR_INTERNO,
+    register_exception_handlers,
+)
+from plan_nutricional.presentation.api.main import app
+from tests.integration.conftest import cabecera, emitir_token
+from tests.integration.test_planes_api_flujo_correcto import cuerpo_plan
+
+pytestmark = pytest.mark.integration
+
+URL_BASE_INALCANZABLE = "postgresql+asyncpg://postgres:password@127.0.0.1:1/db_plan_nutricional"
+URL_BROKER_INALCANZABLE = "amqp://guest:guest@127.0.0.1:1/"
+
+
+async def _crear_plan(cliente, paciente_id: str | None = None) -> tuple[str, str]:
+    """Crea (como admin) un plan de 15 días; devuelve (plan_id, paciente_id)."""
+    paciente_id = paciente_id or str(uuid4())
+    respuesta = await cliente.post("/planes", json=cuerpo_plan(paciente_id))
+    assert respuesta.status_code == 201
+    return respuesta.json()["id"], paciente_id
+
+
+def _cuerpo_receta_catalogo(nombre: str) -> dict:
+    return {
+        "nombre": nombre,
+        "descripcion": "Desayuno alto en fibra",
+        "instrucciones": "Mezclar y servir",
+        "cantidad": "250",
+        "unidad": "g",
+    }
+
+
+def _token_paciente(paciente_id: str) -> dict[str, str]:
+    return cabecera(emitir_token("paciente", paciente_id=paciente_id))
+
+
+def _assert_cuerpo_de_error(respuesta, status: int, codigo: str) -> None:
+    assert respuesta.status_code == status, respuesta.text
+    assert respuesta.json()["codigo"] == codigo
+    assert set(respuesta.json()) == {"codigo", "mensaje"}
+    assert respuesta.json()["mensaje"]
+
+
+# ---------------------------------------------------------------------------
+# S19 — ninguna entrada realista del cliente produce un 500
+# ---------------------------------------------------------------------------
+
+def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str]]:
+    """(método, ruta, kwargs de httpx, status esperado, codigo esperado)."""
+    receta = {
+        "nombre": "Avena",
+        "descripcion": "d",
+        "instrucciones": "i",
+        "cantidad": "250",
+        "unidad": "g",
+    }
+    tiempos = f"/planes/{plan_id}/dias/1/tiempos"
+    recetas = f"{tiempos}/DESAYUNO/recetas"
+    return [
+        ("GET", "/planes/no-es-uuid", {}, 400, "SOLICITUD_INVALIDA"),
+        ("GET", "/planes/paciente/123", {}, 400, "SOLICITUD_INVALIDA"),
+        ("GET", "/catalogo-recetas/no-es-uuid", {}, 400, "SOLICITUD_INVALIDA"),
+        ("GET", f"/catalogo-recetas/{uuid4()}", {}, 404, "RECETA_CATALOGO_NO_ENCONTRADA"),
+        ("GET", f"/plantillas/{uuid4()}", {}, 404, "PLANTILLA_NO_ENCONTRADA"),
+        ("POST", "/planes", {}, 400, "SOLICITUD_INVALIDA"),
+        (
+            "POST",
+            "/planes",
+            {"content": b"{", "headers": {"Content-Type": "application/json"}},
+            400,
+            "SOLICITUD_INVALIDA",
+        ),
+        ("POST", "/planes", {"json": []}, 400, "SOLICITUD_INVALIDA"),
+        ("POST", "/planes", {"json": {**cuerpo_plan("123")}}, 400, "SOLICITUD_INVALIDA"),
+        (
+            "POST",
+            "/planes",
+            {"json": {**cuerpo_plan(str(uuid4())), "fecha_inicio": "mañana"}},
+            400,
+            "SOLICITUD_INVALIDA",
+        ),
+        (
+            "POST",
+            "/planes",
+            {"json": {**cuerpo_plan(str(uuid4())), "duracion_dias": "quince"}},
+            400,
+            "SOLICITUD_INVALIDA",
+        ),
+        # Numeric(10,2): 100 000 000 ya no cabe en la columna.
+        (
+            "POST",
+            "/planes",
+            {"json": {**cuerpo_plan(str(uuid4())), "necesidad": {
+                "calorias": "100000000", "proteinas": "1", "grasas": "1", "carbohidratos": "1"}}},
+            400,
+            "SOLICITUD_INVALIDA",
+        ),
+        (
+            "POST",
+            "/planes",
+            {"json": {**cuerpo_plan(str(uuid4())), "necesidad": {
+                "calorias": "NaN", "proteinas": "1", "grasas": "1", "carbohidratos": "1"}}},
+            400,
+            "SOLICITUD_INVALIDA",
+        ),
+        (
+            "POST",
+            "/planes",
+            {"json": {**cuerpo_plan(str(uuid4())), "recomendacion_texto": "a\u0000b"}},
+            400,
+            "SOLICITUD_INVALIDA",
+        ),
+        ("POST", f"/planes/{plan_id}/dias/abc/tiempos", {"json": {"tipo": "CENA"}},
+         400, "SOLICITUD_INVALIDA"),
+        ("POST", f"/planes/{plan_id}/dias/99999999999/tiempos", {"json": {"tipo": "CENA"}},
+         400, "DIA_FUERA_DE_DURACION"),
+        ("DELETE", f"{tiempos}/BRUNCH", {}, 400, "SOLICITUD_INVALIDA"),
+        ("POST", recetas, {"json": {**receta, "nombre": "x" * 201}}, 400, "SOLICITUD_INVALIDA"),
+        ("POST", recetas, {"json": {**receta, "unidad": "u" * 51}}, 400, "SOLICITUD_INVALIDA"),
+        # Numeric(10,3): 10 000 000 ya no cabe en la columna de la porción.
+        ("POST", recetas, {"json": {**receta, "cantidad": "10000000"}}, 400, "SOLICITUD_INVALIDA"),
+        ("PATCH", f"/planes/{plan_id}/recomendacion", {"json": {"texto": 5}},
+         400, "SOLICITUD_INVALIDA"),
+        ("PATCH", f"/planes/{plan_id}/estado", {"json": {"nuevo_estado": "BORRADO"}},
+         400, "SOLICITUD_INVALIDA"),
+        ("POST", "/catalogo-recetas", {"json": _cuerpo_receta_catalogo("x" * 201)},
+         400, "SOLICITUD_INVALIDA"),
+        ("POST", "/catalogo-recetas", {"json": {**_cuerpo_receta_catalogo("Ok"), "cantidad": "-1"}},
+         400, "VALOR_INVALIDO"),
+        ("POST", "/plantillas", {"json": {"nombre": "x" * 201, "descripcion": "d",
+                                          "duracion_dias": 15}}, 400, "SOLICITUD_INVALIDA"),
+        ("POST", "/plantillas", {"json": {"nombre": "P", "descripcion": "d",
+                                          "duracion_dias": 7}}, 400, "VALOR_INVALIDO"),
+        ("PUT", "/planes", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
+        ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
+    ]
+
+
+async def test_ninguna_peticion_malformada_del_cliente_devuelve_500(cliente):
+    # Arrange
+    plan_id, _ = await _crear_plan(cliente)
+    await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
+    peticiones = _peticiones_malformadas(plan_id)
+
+    # Act
+    resultados = [
+        (metodo, ruta, await cliente.request(metodo, ruta, **kwargs), status, codigo)
+        for metodo, ruta, kwargs, status, codigo in peticiones
+    ]
+
+    # Assert — se reúnen todos los fallos para verlos de una vez
+    fallos = [
+        f"{metodo} {ruta}: {respuesta.status_code} {respuesta.text[:160]}"
+        for metodo, ruta, respuesta, status, codigo in resultados
+        if respuesta.status_code >= 500
+        or respuesta.status_code != status
+        or respuesta.json().get("codigo") != codigo
+        or set(respuesta.json()) != {"codigo", "mensaje"}
+    ]
+    assert not fallos, "\n".join(fallos)
+
+
+async def test_un_valor_que_la_base_rechaza_devuelve_400_y_no_un_201_falso(cliente):
+    """Un texto con un carácter NUL lo rechaza PostgreSQL (SQLSTATE 22): el cliente no
+    recibe un 201 de algo que nunca se guardó."""
+    # Arrange
+    paciente_id = str(uuid4())
+    cuerpo = {**cuerpo_plan(paciente_id), "recomendacion_texto": "a\u0000b"}
+
+    # Act
+    respuesta = await cliente.post("/planes", json=cuerpo)
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
+    assert (await cliente.get(f"/planes/paciente/{paciente_id}")).json() == []
+
+
+async def test_un_valor_rechazado_por_la_base_en_una_modificacion_no_devuelve_un_204_falso(
+    cliente,
+):
+    # Arrange
+    plan_id, _ = await _crear_plan(cliente)
+
+    # Act
+    respuesta = await cliente.patch(f"/planes/{plan_id}/recomendacion", json={"texto": "a\u0000b"})
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
+    plan = (await cliente.get(f"/planes/{plan_id}")).json()
+    assert plan["recomendacion_texto"] == cuerpo_plan("x")["recomendacion_texto"]
+
+
+async def test_un_error_de_validacion_devuelve_400_y_nunca_422(cliente):
+    # Act
+    respuesta = await cliente.post("/planes", json={})
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
+    assert "paciente_id" in respuesta.json()["mensaje"]
+
+
+async def test_crear_una_receta_de_catalogo_con_un_nombre_ya_usado_devuelve_409(cliente):
+    # Arrange
+    nombre = f"Receta {uuid4()}"
+    assert (await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre))).status_code == 201
+
+    # Act
+    respuesta = await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 409, "RECETA_CATALOGO_DUPLICADA")
+    nombres = [r["nombre"] for r in (await cliente.get("/catalogo-recetas")).json()]
+    assert nombres.count(nombre) == 1
+
+
+async def test_renombrar_una_receta_de_catalogo_con_el_nombre_de_otra_devuelve_409(cliente):
+    # Arrange
+    nombre_a, nombre_b = f"A {uuid4()}", f"B {uuid4()}"
+    await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre_a))
+    receta_b = (await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre_b))).json()
+
+    # Act
+    respuesta = await cliente.patch(
+        f"/catalogo-recetas/{receta_b['id']}", json=_cuerpo_receta_catalogo(nombre_a)
+    )
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 409, "RECETA_CATALOGO_DUPLICADA")
+    assert (await cliente.get(f"/catalogo-recetas/{receta_b['id']}")).json()["nombre"] == nombre_b
+
+
+async def test_actualizar_una_receta_de_catalogo_conservando_su_nombre_devuelve_200(cliente):
+    """La propia receta no cuenta como duplicado de sí misma (comportamiento previo)."""
+    # Arrange
+    nombre = f"Receta {uuid4()}"
+    receta = (await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre))).json()
+
+    # Act
+    respuesta = await cliente.patch(
+        f"/catalogo-recetas/{receta['id']}",
+        json={**_cuerpo_receta_catalogo(nombre), "descripcion": "Nueva descripción"},
+    )
+
+    # Assert
+    assert respuesta.status_code == 200
+    assert respuesta.json()["descripcion"] == "Nueva descripción"
+
+
+async def test_crear_una_plantilla_con_un_nombre_ya_usado_devuelve_409(cliente):
+    # Arrange
+    cuerpo = {"nombre": f"Plantilla {uuid4()}", "descripcion": "Base", "duracion_dias": 15}
+    assert (await cliente.post("/plantillas", json=cuerpo)).status_code == 201
+
+    # Act
+    respuesta = await cliente.post("/plantillas", json=cuerpo)
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 409, "PLANTILLA_DUPLICADA")
+
+
+async def test_un_plan_inexistente_devuelve_404_con_cuerpo_codigo_y_mensaje(cliente):
+    # Act
+    respuesta = await cliente.get(f"/planes/{uuid4()}")
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 404, "PLAN_NO_ENCONTRADO")
+
+
+# ---------------------------------------------------------------------------
+# S19 / H2 — 503 con la base o el broker inalcanzables, y 500 residual
+# ---------------------------------------------------------------------------
+
+async def test_con_la_base_inalcanzable_un_endpoint_y_el_health_devuelven_503(cliente):
+    # Arrange — una base real que no responde (puerto cerrado), no un doble
+    motor = create_async_engine(URL_BASE_INALCANZABLE, poolclass=NullPool)
+    fabrica = async_sessionmaker(bind=motor, expire_on_commit=False)
+
+    async def _sesion_inalcanzable():
+        async with fabrica() as session:
+            yield session
+
+    app.dependency_overrides[get_db_session] = _sesion_inalcanzable
+    try:
+        # Act
+        respuesta = await cliente.get(f"/planes/{uuid4()}")
+        salud = await cliente.get("/health")
+    finally:
+        await motor.dispose()
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 503, "SERVICIO_NO_DISPONIBLE")
+    _assert_cuerpo_de_error(salud, 503, "SERVICIO_NO_DISPONIBLE")
+
+
+async def _health_con_broker(cliente, url_broker: str):
+    """Pide /health con `RABBITMQ_URL` fijado y lo restaura después (configuración real)."""
+    anterior = settings.rabbitmq_url
+    settings.rabbitmq_url = url_broker
+    try:
+        return await cliente.get("/health", headers={"Authorization": ""})
+    finally:
+        settings.rabbitmq_url = anterior
+
+
+async def test_el_health_con_base_y_sin_broker_configurado_devuelve_200(cliente):
+    # Arrange — sin RABBITMQ_URL (desarrollo local) solo se comprueba la base
+    url_broker = ""
+
+    # Act
+    respuesta = await _health_con_broker(cliente, url_broker)
+
+    # Assert — Consul llama sin token
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"status": "ok", "servicio": "ms-plan-nutricional"}
+
+
+async def test_el_health_con_el_broker_configurado_e_inalcanzable_devuelve_503(cliente):
+    # Arrange — H2: un broker real que no responde (puerto cerrado)
+    url_broker = URL_BROKER_INALCANZABLE
+
+    # Act
+    respuesta = await _health_con_broker(cliente, url_broker)
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 503, "SERVICIO_NO_DISPONIBLE")
+
+
+async def test_una_excepcion_no_controlada_devuelve_500_con_mensaje_fijo_y_sin_detalles():
+    # Arrange — app de prueba con el mismo pipeline y una ruta que falla
+    app_de_prueba = FastAPI()
+    register_exception_handlers(app_de_prueba)
+
+    @app_de_prueba.get("/falla")
+    async def _falla():
+        raise RuntimeError("password=secreto")
+
+    transporte = ASGITransport(app=app_de_prueba, raise_app_exceptions=False)
+
+    # Act
+    async with AsyncClient(transport=transporte, base_url="http://test") as cliente_de_prueba:
+        respuesta = await cliente_de_prueba.get("/falla")
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 500, "ERROR_INTERNO")
+    assert respuesta.json()["mensaje"] == MENSAJE_ERROR_INTERNO
+    assert "secreto" not in respuesta.text
+
+
+# ---------------------------------------------------------------------------
+# S2 — autenticación activada por defecto
+# ---------------------------------------------------------------------------
+
+async def test_una_llamada_directa_sin_token_devuelve_401_no_autenticado(cliente):
+    # Act
+    respuesta = await cliente.get("/planes", headers={"Authorization": ""})
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 401, "NO_AUTENTICADO")
+    assert respuesta.headers["www-authenticate"] == "Bearer"
+
+
+async def test_un_token_firmado_con_otro_secreto_devuelve_401(cliente):
+    # Arrange
+    import jwt
+
+    token = jwt.encode(
+        {"sub": "x", "rol": "admin", "iss": settings.jwt_issuer, "aud": settings.jwt_audience,
+         "exp": 4102444800},
+        "otro-secreto-de-al-menos-32-caracteres!!",
+        algorithm="HS256",
+    )
+
+    # Act
+    respuesta = await cliente.get("/planes", headers=cabecera(token))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 401, "NO_AUTENTICADO")
+
+
+@pytest.mark.parametrize(
+    ("rol", "metodo", "ruta"),
+    [
+        ("paciente", "POST", "/planes"),
+        ("cocina", "GET", "/planes"),
+        ("paciente", "GET", "/catalogo-recetas"),
+        ("paciente", "GET", "/plantillas"),
+        ("repartidor", "POST", "/catalogo-recetas"),
+    ],
+)
+async def test_un_rol_sin_permiso_devuelve_403_acceso_denegado(cliente, rol, metodo, ruta):
+    # Act
+    respuesta = await cliente.request(
+        metodo, ruta, json={}, headers=cabecera(emitir_token(rol, paciente_id=str(uuid4())))
+    )
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+async def test_un_claim_rol_que_no_es_texto_devuelve_403_y_no_500(cliente):
+    # Act
+    respuesta = await cliente.get("/planes", headers=cabecera(emitir_token(["admin"])))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+# ---------------------------------------------------------------------------
+# S4 / D7 — pertenencia por el claim `paciente_id`
+# ---------------------------------------------------------------------------
+
+async def test_un_paciente_en_el_listado_global_de_planes_devuelve_403(cliente):
+    # Act — D7: GET /planes solo para admin y nutricionista
+    respuesta = await cliente.get("/planes", headers=_token_paciente(str(uuid4())))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+async def test_un_nutricionista_lista_los_planes_activos(cliente):
+    # Arrange
+    plan_id, _ = await _crear_plan(cliente)
+
+    # Act
+    respuesta = await cliente.get("/planes", headers=cabecera(emitir_token("nutricionista")))
+
+    # Assert
+    assert respuesta.status_code == 200
+    assert plan_id in [p["id"] for p in respuesta.json()]
+
+
+async def test_un_paciente_sin_claim_paciente_id_devuelve_403(cliente):
+    # Arrange
+    plan_id, _ = await _crear_plan(cliente)
+
+    # Act
+    respuesta = await cliente.get(f"/planes/{plan_id}", headers=cabecera(emitir_token("paciente")))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+async def test_un_paciente_sin_claim_sobre_un_plan_inexistente_devuelve_403_antes_que_404(
+    cliente,
+):
+    # Act — sin claim no puede probar pertenencia de nada: no se revela si el plan existe
+    respuesta = await cliente.get(f"/planes/{uuid4()}", headers=cabecera(emitir_token("paciente")))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+async def test_un_paciente_que_pide_el_plan_de_otro_paciente_devuelve_403(cliente):
+    # Arrange
+    plan_id, _ = await _crear_plan(cliente)
+
+    # Act
+    respuesta = await cliente.get(f"/planes/{plan_id}", headers=_token_paciente(str(uuid4())))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+async def test_un_paciente_que_pide_los_planes_de_otro_paciente_devuelve_403(cliente):
+    # Arrange
+    _, paciente_id = await _crear_plan(cliente)
+
+    # Act
+    respuesta = await cliente.get(
+        f"/planes/paciente/{paciente_id}", headers=_token_paciente(str(uuid4()))
+    )
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+async def test_un_paciente_sobre_un_plan_inexistente_devuelve_404(cliente):
+    # Act
+    respuesta = await cliente.get(f"/planes/{uuid4()}", headers=_token_paciente(str(uuid4())))
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 404, "PLAN_NO_ENCONTRADO")
+
+
+async def test_un_paciente_lee_su_propio_plan_y_su_listado(cliente):
+    # Arrange
+    plan_id, paciente_id = await _crear_plan(cliente)
+    token = _token_paciente(paciente_id)
+
+    # Act
+    plan = await cliente.get(f"/planes/{plan_id}", headers=token)
+    listado = await cliente.get(f"/planes/paciente/{paciente_id}", headers=token)
+
+    # Assert
+    assert plan.status_code == 200
+    assert plan.json()["id"] == plan_id
+    assert listado.status_code == 200
+    assert [p["id"] for p in listado.json()] == [plan_id]
+
+
+async def test_un_paciente_no_puede_modificar_ni_su_propio_plan(cliente):
+    # Arrange
+    plan_id, paciente_id = await _crear_plan(cliente)
+
+    # Act
+    respuesta = await cliente.patch(
+        f"/planes/{plan_id}/recomendacion",
+        json={"texto": "Otra"},
+        headers=_token_paciente(paciente_id),
+    )
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
+
+
+async def test_un_nutricionista_lee_el_plan_de_cualquier_paciente(cliente):
+    # Arrange
+    plan_id, _ = await _crear_plan(cliente)
+
+    # Act
+    respuesta = await cliente.get(
+        f"/planes/{plan_id}", headers=cabecera(emitir_token("nutricionista"))
+    )
+
+    # Assert
+    assert respuesta.status_code == 200

@@ -1,6 +1,5 @@
 from plan_nutricional.application.commands.commands import (
     ActualizarRecetaCatalogoCommand,
-    AgregarDiaCommand,
     AgregarPlantillaDiaCommand,
     AgregarPlantillaRecetaCommand,
     AgregarPlantillaTiempoComidaCommand,
@@ -13,7 +12,6 @@ from plan_nutricional.application.commands.commands import (
     CrearPlanDesdePlantillaCommand,
     CrearPlantillaCommand,
     CrearRecetaCatalogoCommand,
-    EliminarDiaCommand,
     EliminarPlantillaDiaCommand,
     EliminarPlantillaRecetaCommand,
     EliminarPlantillaTiempoComidaCommand,
@@ -21,11 +19,11 @@ from plan_nutricional.application.commands.commands import (
     EliminarTiempoComidaCommand,
     ModificarRecomendacionCommand,
     NecesidadNutricionalData,
+    VaciarDiaCommand,
 )
 
 __all__ = [
     "ActualizarRecetaCatalogoCommand",
-    "AgregarDiaCommand",
     "AgregarPlantillaDiaCommand",
     "AgregarPlantillaRecetaCommand",
     "AgregarPlantillaTiempoComidaCommand",
@@ -38,7 +36,6 @@ __all__ = [
     "CrearPlanDesdePlantillaCommand",
     "CrearPlantillaCommand",
     "CrearRecetaCatalogoCommand",
-    "EliminarDiaCommand",
     "EliminarPlantillaDiaCommand",
     "EliminarPlantillaRecetaCommand",
     "EliminarPlantillaTiempoComidaCommand",
@@ -46,4 +43,5 @@ __all__ = [
     "EliminarTiempoComidaCommand",
     "ModificarRecomendacionCommand",
     "NecesidadNutricionalData",
+    "VaciarDiaCommand",
 ]

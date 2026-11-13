@@ -1,3 +1,4 @@
+import plan_nutricional.infrastructure.persistence.auditoria  # noqa: F401  (registra el before_flush de S23)
 from plan_nutricional.infrastructure.persistence.database import AsyncSessionFactory, get_db_session
 from plan_nutricional.infrastructure.persistence.orm_models import (
     Base,

@@ -20,11 +20,18 @@ Tres decisiones sostienen este módulo:
 
 3. **La suite no se rompe sin Docker.** Si el servidor PostgreSQL no responde,
    `comprobar_bd` hace `pytest.skip` y las pruebas unitarias siguen corriendo.
+
+4. **La app se prueba como en producción.** La autenticación está activada (S2) y
+   el cliente envía por defecto un token de `admin` firmado con la configuración
+   real; cada test puede mandar otro con `emitir_token(...)` o quitarlo.
 """
 
 import asyncio
 import os
 from collections.abc import AsyncGenerator
+from datetime import datetime, timedelta, timezone
+
+import jwt
 
 import pytest
 import pytest_asyncio
@@ -36,6 +43,26 @@ from sqlalchemy.pool import NullPool
 from plan_nutricional.infrastructure.config.settings import settings
 from plan_nutricional.infrastructure.persistence import get_db_session
 from plan_nutricional.presentation.api.main import app
+
+
+# ---------------------------------------------------------------------------
+# Tokens (los firma la misma configuración que valida la app)
+# ---------------------------------------------------------------------------
+
+def emitir_token(rol: str = "admin", **claims) -> str:
+    """JWT válido como el que emite el api-gateway; `claims` agrega o reemplaza campos."""
+    payload = {
+        "sub": f"usuario-{rol}",
+        "rol": rol,
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+    } | claims
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def cabecera(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
 
 
 # ---------------------------------------------------------------------------
@@ -154,13 +181,24 @@ async def cliente(motor_test) -> AsyncGenerator[AsyncClient, None]:
                 raise
 
     app.dependency_overrides[get_db_session] = _sesion_de_test
+    # Independiente de un `.env` local que la apague: aquí se prueba la app como en producción.
+    auth_previa = settings.auth_habilitada
+    settings.auth_habilitada = True
     try:
         # `ASGITransport` habla con la app en el mismo proceso: no hace falta
         # levantar uvicorn, pero sí se ejercitan routers, `Depends`, la
         # validación de Pydantic y los manejadores de excepciones.
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # `raise_app_exceptions=False`: un error no controlado llega como la respuesta 500
+        # que vería el cliente real, en vez de re-lanzarse dentro del test.
+        transporte = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(
+            transport=transporte,
+            base_url="http://test",
+            headers=cabecera(emitir_token("admin")),
+        ) as client:
             yield client
     finally:
         app.dependency_overrides.clear()
+        settings.auth_habilitada = auth_previa
         await transaccion.rollback()
         await conexion.close()

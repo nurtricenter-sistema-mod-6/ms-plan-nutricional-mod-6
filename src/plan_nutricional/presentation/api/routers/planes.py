@@ -1,21 +1,20 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plan_nutricional.application.commands import (
-    AgregarDiaCommand,
     AgregarRecetaCommand,
     AgregarRecetaDesdeCatalogoCommand,
     AgregarTiempoComidaCommand,
     CambiarEstadoPlanCommand,
     CrearPlanCommand,
     CrearPlanDesdePlantillaCommand,
-    EliminarDiaCommand,
     EliminarRecetaCommand,
     EliminarTiempoComidaCommand,
     ModificarRecomendacionCommand,
     NecesidadNutricionalData,
+    VaciarDiaCommand,
 )
 from plan_nutricional.application.queries import (
     ListarPlanesActivosQuery,
@@ -23,21 +22,22 @@ from plan_nutricional.application.queries import (
     ObtenerPlanPorIdQuery,
 )
 from plan_nutricional.application.use_cases import (
-    AgregarDiaUseCase,
     AgregarRecetaUseCase,
     AgregarRecetaDesdeCatalogoUseCase,
     AgregarTiempoComidaUseCase,
     CambiarEstadoPlanUseCase,
     CrearPlanDesdePlantillaUseCase,
     CrearPlanUseCase,
-    EliminarDiaUseCase,
     EliminarRecetaUseCase,
     EliminarTiempoComidaUseCase,
     ListarPlanesActivosHandler,
     ModificarRecomendacionUseCase,
     ObtenerPlanesPacienteHandler,
     ObtenerPlanPorIdHandler,
+    VaciarDiaUseCase,
 )
+from plan_nutricional.application.reloj import Reloj
+from plan_nutricional.domain.exceptions import PlanNoEncontradoError
 from plan_nutricional.domain.model import TipoTiempoComida
 from plan_nutricional.domain.repositories import (
     PlanNutricionalRepository,
@@ -50,8 +50,8 @@ from plan_nutricional.infrastructure.persistence import (
     RecetaCatalogoRepositoryImpl,
     get_db_session,
 )
+from plan_nutricional.infrastructure.reloj import RelojSistema
 from plan_nutricional.presentation.api.schemas import (
-    AgregarDiaRequest,
     AgregarRecetaDesdeCatalogoRequest,
     AgregarRecetaRequest,
     AgregarTiempoComidaRequest,
@@ -62,8 +62,17 @@ from plan_nutricional.presentation.api.schemas import (
     PlanResponse,
     plan_to_response,
 )
+from plan_nutricional.presentation.api.security import (
+    paciente_del_token,
+    proteger,
+    usuario_actual,
+    verificar_pertenencia,
+)
 
 router = APIRouter(prefix="/planes", tags=["planes"])
+
+# D7: el listado global no lo ve el paciente (solo sus propios planes, por pertenencia).
+_solo_personal = [Depends(proteger(lectura=("admin", "nutricionista"), escritura=("admin", "nutricionista")))]
 
 
 async def _get_repo(session: AsyncSession = Depends(get_db_session)) -> PlanNutricionalRepository:
@@ -80,6 +89,11 @@ async def _get_plantilla_repo(
     session: AsyncSession = Depends(get_db_session),
 ) -> PlantillaPlanRepository:
     return PlantillaPlanRepositoryImpl(session)
+
+
+def _get_reloj() -> Reloj:
+    """S21: el "hoy" del negocio es el de America/La_Paz. Los tests lo sustituyen."""
+    return RelojSistema()
 
 
 # ── Planes ─────────────────────────────────────────────────────────────────────
@@ -103,7 +117,8 @@ async def crear_plan(
         recomendacion_texto=body.recomendacion_texto,
     )
     plan = await uc.ejecutar(cmd)
-    return plan_to_response(plan)
+    # Se relee para devolver las fechas de auditoría que fijó la persistencia (S23).
+    return plan_to_response(await repo.obtener_por_id(plan.id) or plan)
 
 
 @router.post("/desde-plantilla", response_model=PlanResponse, status_code=201)
@@ -127,10 +142,10 @@ async def crear_plan_desde_plantilla(
         recomendacion_texto=body.recomendacion_texto,
     )
     plan = await uc.ejecutar(cmd)
-    return plan_to_response(plan)
+    return plan_to_response(await repo.obtener_por_id(plan.id) or plan)
 
 
-@router.get("", response_model=list[PlanResponse])
+@router.get("", response_model=list[PlanResponse], dependencies=_solo_personal)
 async def listar_planes_activos(repo: PlanNutricionalRepository = Depends(_get_repo)):
     handler = ListarPlanesActivosHandler(repo)
     planes = await handler.ejecutar(ListarPlanesActivosQuery())
@@ -140,8 +155,11 @@ async def listar_planes_activos(repo: PlanNutricionalRepository = Depends(_get_r
 @router.get("/paciente/{paciente_id}", response_model=list[PlanResponse])
 async def obtener_planes_paciente(
     paciente_id: UUID,
+    request: Request,
     repo: PlanNutricionalRepository = Depends(_get_repo),
 ):
+    # S4: con rol paciente, solo los suyos (claim `paciente_id`).
+    verificar_pertenencia(usuario_actual(request), paciente_id)
     handler = ObtenerPlanesPacienteHandler(repo)
     planes = await handler.ejecutar(ObtenerPlanesPacienteQuery(paciente_id=paciente_id))
     return [plan_to_response(p) for p in planes]
@@ -150,12 +168,17 @@ async def obtener_planes_paciente(
 @router.get("/{plan_id}", response_model=PlanResponse)
 async def obtener_plan(
     plan_id: UUID,
+    request: Request,
     repo: PlanNutricionalRepository = Depends(_get_repo),
 ):
+    usuario = usuario_actual(request)
+    # Un paciente sin `paciente_id` válido no puede probar pertenencia: 403 antes que 404.
+    paciente_del_token(usuario)
     handler = ObtenerPlanPorIdHandler(repo)
     plan = await handler.ejecutar(ObtenerPlanPorIdQuery(plan_id=plan_id))
     if plan is None:
-        raise HTTPException(status_code=404, detail="Plan nutricional no encontrado.")
+        raise PlanNoEncontradoError(plan_id)
+    verificar_pertenencia(usuario, plan.paciente_id)
     return plan_to_response(plan)
 
 
@@ -174,31 +197,23 @@ async def cambiar_estado_plan(
     plan_id: UUID,
     body: CambiarEstadoPlanRequest,
     repo: PlanNutricionalRepository = Depends(_get_repo),
+    reloj: Reloj = Depends(_get_reloj),
 ):
-    uc = CambiarEstadoPlanUseCase(repo)
+    uc = CambiarEstadoPlanUseCase(repo, reloj)
     await uc.ejecutar(CambiarEstadoPlanCommand(plan_id=plan_id, nuevo_estado=body.nuevo_estado))
 
 
 # ── Días ───────────────────────────────────────────────────────────────────────
-
-@router.post("/{plan_id}/dias", status_code=204)
-async def agregar_dia(
-    plan_id: UUID,
-    body: AgregarDiaRequest,
-    repo: PlanNutricionalRepository = Depends(_get_repo),
-):
-    uc = AgregarDiaUseCase(repo)
-    await uc.ejecutar(AgregarDiaCommand(plan_id=plan_id, numero_dia=body.numero_dia))
-
+# I-P (S18, D4): el plan nace con sus días 1..N; no se agregan. DELETE vacía el día.
 
 @router.delete("/{plan_id}/dias/{numero_dia}", status_code=204)
-async def eliminar_dia(
+async def vaciar_dia(
     plan_id: UUID,
     numero_dia: int,
     repo: PlanNutricionalRepository = Depends(_get_repo),
 ):
-    uc = EliminarDiaUseCase(repo)
-    await uc.ejecutar(EliminarDiaCommand(plan_id=plan_id, numero_dia=numero_dia))
+    uc = VaciarDiaUseCase(repo)
+    await uc.ejecutar(VaciarDiaCommand(plan_id=plan_id, numero_dia=numero_dia))
 
 
 # ── Tiempos de comida ──────────────────────────────────────────────────────────

@@ -36,6 +36,10 @@ class RecetaCatalogoORM(Base):
 
     activa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
+    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Legado (antes de S23): se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -64,6 +68,10 @@ class PlanNutricionalORM(Base):
 
     recomendacion_texto: Mapped[str] = mapped_column(Text, nullable=False)
 
+    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Legado (antes de S23): se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -74,8 +82,10 @@ class PlanNutricionalORM(Base):
         nullable=False,
     )
 
+    # Los días vuelven en orden (1..N): sin order_by, PostgreSQL no garantiza ninguno.
     dias: Mapped[list["PlanDiaORM"]] = relationship(
-        "PlanDiaORM", back_populates="plan", cascade="all, delete-orphan"
+        "PlanDiaORM", back_populates="plan", cascade="all, delete-orphan",
+        order_by="PlanDiaORM.numero_dia",
     )
 
 
@@ -141,6 +151,10 @@ class PlantillaPlanORM(Base):
     descripcion: Mapped[str] = mapped_column(Text, nullable=False)
     duracion_dias: Mapped[int] = mapped_column(SmallInteger, nullable=False)
 
+    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Legado (antes de S23): se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -152,7 +166,8 @@ class PlantillaPlanORM(Base):
     )
 
     dias: Mapped[list["PlantillaDiaORM"]] = relationship(
-        "PlantillaDiaORM", back_populates="plantilla", cascade="all, delete-orphan"
+        "PlantillaDiaORM", back_populates="plantilla", cascade="all, delete-orphan",
+        order_by="PlantillaDiaORM.numero_dia",
     )
 
 

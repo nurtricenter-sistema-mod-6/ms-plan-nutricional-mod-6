@@ -24,13 +24,7 @@ class CrearPlanCommand:
 
 
 @dataclass(frozen=True)
-class AgregarDiaCommand:
-    plan_id: UUID
-    numero_dia: int
-
-
-@dataclass(frozen=True)
-class EliminarDiaCommand:
+class VaciarDiaCommand:
     plan_id: UUID
     numero_dia: int
 

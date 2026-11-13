@@ -32,6 +32,11 @@ DECIMAL = r"^\d+(\.\d+)?$"
 ESTADO = r"^(ACTIVO|FINALIZADO|CANCELADO)$"
 TIPO_TIEMPO = r"^(DESAYUNO|MEDIA_MANANA|ALMUERZO|MERIENDA|CENA|MEDIA_NOCHE)$"
 
+# El contrato fija la forma del header, no el token: el provider pone uno real al verificar
+# (un paciente con el claim `paciente_id` del plan, S4).
+TOKEN_DE_EJEMPLO = "token-de-ejemplo"
+AUTORIZACION = match.regex(f"Bearer {TOKEN_DE_EJEMPLO}", regex=r"^Bearer .+$")
+
 
 def plan_esperado(plan_id: str, paciente_id: str) -> dict:
     """Forma de `PlanResponse` que la app necesita para pintar el plan."""
@@ -93,13 +98,14 @@ async def test_obtener_plan_existente_devuelve_el_plan_con_su_estructura(pact):
         .given("existe un plan activo", plan_id=PLAN_ID, paciente_id=PACIENTE_ID)
         .with_request("GET", f"/planes/{PLAN_ID}")
         .with_header("Accept", "application/json")
+        .with_header("Authorization", AUTORIZACION)
         .will_respond_with(200)
         .with_body(plan_esperado(PLAN_ID, PACIENTE_ID), content_type="application/json")
     )
 
     with mock_server(pact) as servidor:
         # Act
-        plan = await ClientePlanes(servidor.url).obtener_plan(UUID(PLAN_ID))
+        plan = await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_plan(UUID(PLAN_ID))
 
     # Assert
     assert plan["id"] == PLAN_ID
@@ -114,6 +120,7 @@ async def test_obtener_planes_de_un_paciente_devuelve_la_lista_de_sus_planes(pac
         .given("existe un plan activo", plan_id=PLAN_ID, paciente_id=PACIENTE_ID)
         .with_request("GET", f"/planes/paciente/{PACIENTE_ID}")
         .with_header("Accept", "application/json")
+        .with_header("Authorization", AUTORIZACION)
         .will_respond_with(200)
         .with_body(
             match.each_like(plan_esperado(PLAN_ID, PACIENTE_ID), min=1),
@@ -123,7 +130,7 @@ async def test_obtener_planes_de_un_paciente_devuelve_la_lista_de_sus_planes(pac
 
     with mock_server(pact) as servidor:
         # Act
-        planes = await ClientePlanes(servidor.url).obtener_planes_paciente(UUID(PACIENTE_ID))
+        planes = await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_planes_paciente(UUID(PACIENTE_ID))
 
     # Assert
     assert len(planes) >= 1
@@ -137,11 +144,19 @@ async def test_obtener_plan_inexistente_lanza_plan_no_encontrado(pact):
         .given("no existe el plan", plan_id=PLAN_INEXISTENTE_ID)
         .with_request("GET", f"/planes/{PLAN_INEXISTENTE_ID}")
         .with_header("Accept", "application/json")
+        .with_header("Authorization", AUTORIZACION)
         .will_respond_with(404)
-        .with_body({"detail": match.string("Plan nutricional no encontrado.")}, content_type="application/json")
+        # S19: todo error responde {codigo, mensaje}.
+        .with_body(
+            {
+                "codigo": "PLAN_NO_ENCONTRADO",
+                "mensaje": match.string("No se encontró un plan nutricional con id '...'."),
+            },
+            content_type="application/json",
+        )
     )
 
     with mock_server(pact) as servidor:
         # Act / Assert
         with pytest.raises(PlanNoEncontrado):
-            await ClientePlanes(servidor.url).obtener_plan(UUID(PLAN_INEXISTENTE_ID))
+            await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_plan(UUID(PLAN_INEXISTENTE_ID))

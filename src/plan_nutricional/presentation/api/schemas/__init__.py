@@ -11,7 +11,6 @@ from plan_nutricional.presentation.api.schemas.mappers import (
 )
 from plan_nutricional.presentation.api.schemas.schemas import (
     ActualizarRecetaCatalogoRequest,
-    AgregarDiaRequest,
     AgregarPlantillaDiaRequest,
     AgregarPlantillaRecetaRequest,
     AgregarPlantillaTiempoComidaRequest,
@@ -48,7 +47,6 @@ __all__ = [
     "receta_to_response",
     "tiempo_comida_to_response",
     "ActualizarRecetaCatalogoRequest",
-    "AgregarDiaRequest",
     "AgregarPlantillaDiaRequest",
     "AgregarPlantillaRecetaRequest",
     "AgregarPlantillaTiempoComidaRequest",

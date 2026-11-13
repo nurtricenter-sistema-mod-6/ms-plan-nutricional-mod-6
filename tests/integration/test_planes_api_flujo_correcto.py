@@ -3,7 +3,8 @@
 Lo que aquí se verifica no lo puede ver una prueba unitaria: que el estado
 **sobrevive de una petición HTTP a la siguiente** porque de verdad se escribió en
 PostgreSQL, y que el mapeo dominio ↔ ORM reconstruye la jerarquía completa
-plan → día → tiempo de comida → receta.
+plan → día → tiempo de comida → receta. El plan nace con sus días 1..N vacíos
+(invariante I-P, S18): no se agregan días, se llenan.
 
 Por eso el test principal es uno solo y largo: partirlo en pedazos rompería
 justamente lo que se quiere demostrar, que es la continuidad del estado.
@@ -58,13 +59,11 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     assert plan["duracion_dias"] == 15
     # fecha_fin la calcula el dominio: fecha_inicio + (duración - 1).
     assert plan["fecha_fin"] == "2026-01-15"
-    assert plan["dias"] == []
+    # I-P: el plan nace con los días 1..15, vacíos.
+    assert [d["numero_dia"] for d in plan["dias"]] == list(range(1, 16))
+    assert all(d["tiempos_comida"] == [] for d in plan["dias"])
 
-    # Act / Assert — 2. Agregar un día
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
-    assert respuesta.status_code == 204
-
-    # Act / Assert — 3. Agregar un tiempo de comida a ese día
+    # Act / Assert — 2. (ya no hay paso "agregar día") 3. Agregar un tiempo de comida a ese día
     respuesta = await cliente.post(
         f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"}
     )
@@ -88,7 +87,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
 
     assert respuesta.status_code == 200
     plan = respuesta.json()
-    assert len(plan["dias"]) == 1
+    assert len(plan["dias"]) == 15
 
     dia = plan["dias"][0]
     assert dia["numero_dia"] == 1
@@ -122,16 +121,18 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert plan["estado"] == "FINALIZADO"
-    # El día y su contenido siguen ahí tras el cambio de estado.
-    assert len(plan["dias"]) == 1
+    # Los días y su contenido siguen ahí tras el cambio de estado.
+    assert len(plan["dias"]) == 15
+    assert len(plan["dias"][0]["tiempos_comida"]) == 1
 
 
-async def test_eliminar_un_dia_lo_borra_tambien_de_la_base(cliente):
-    """El DELETE debe propagarse a las filas hijas por la cascada del ORM."""
+async def test_vaciar_un_dia_borra_sus_tiempos_de_la_base_y_conserva_el_dia(cliente):
+    """El DELETE del día lo vacía (D4): los tiempos de comida se borran en cascada
+    por el ORM, pero el día sigue en el plan."""
     # Arrange
     plan_id = (await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))).json()["id"]
-    await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 3})
     await cliente.post(f"/planes/{plan_id}/dias/3/tiempos", json={"tipo": "ALMUERZO"})
+    await cliente.post(f"/planes/{plan_id}/dias/4/tiempos", json={"tipo": "CENA"})
 
     # Act
     respuesta = await cliente.delete(f"/planes/{plan_id}/dias/3")
@@ -139,7 +140,9 @@ async def test_eliminar_un_dia_lo_borra_tambien_de_la_base(cliente):
     # Assert
     assert respuesta.status_code == 204
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert plan["dias"] == []
+    assert [d["numero_dia"] for d in plan["dias"]] == list(range(1, 16))
+    assert plan["dias"][2]["tiempos_comida"] == []
+    assert [t["tipo"] for t in plan["dias"][3]["tiempos_comida"]] == ["CENA"]
 
 
 async def test_listar_planes_activos_devuelve_solo_los_activos(cliente):
@@ -206,6 +209,7 @@ async def test_crear_plan_de_treinta_dias_calcula_bien_la_fecha_fin(cliente):
     assert plan["duracion_dias"] == 30
     assert plan["fecha_inicio"] == FECHA_INICIO
     assert plan["fecha_fin"] == str(date(2026, 1, 30))
+    assert [d["numero_dia"] for d in plan["dias"]] == list(range(1, 31))
 
 
 # ---------------------------------------------------------------------------

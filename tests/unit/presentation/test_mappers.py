@@ -30,8 +30,8 @@ from plan_nutricional.presentation.api.schemas.mappers import (
 
 
 def _plan_completo(construir_plan):
-    """Plan con un día, un tiempo de comida y una receta dentro."""
-    plan = construir_plan(dias=[1])
+    """Plan de 15 días con un tiempo de comida y una receta en el día 1."""
+    plan = construir_plan()
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan.agregar_receta(
         numero_dia=1,
@@ -55,7 +55,7 @@ def test_mapear_un_plan_completo_serializa_dias_tiempos_y_recetas_anidados(
     respuesta = plan_to_response(plan)
 
     # Assert — la jerarquía llega entera hasta la hoja
-    assert len(respuesta.dias) == 1
+    assert len(respuesta.dias) == 15
     dia = respuesta.dias[0]
     assert dia.numero_dia == 1
     assert len(dia.tiempos_comida) == 1
@@ -88,15 +88,16 @@ def test_mapear_un_plan_aplana_la_necesidad_la_duracion_y_la_recomendacion(
     assert respuesta.recomendacion_texto == "Dieta hipocalórica"
 
 
-def test_mapear_un_plan_sin_dias_devuelve_la_lista_de_dias_vacia(construir_plan):
+def test_mapear_un_plan_recien_creado_devuelve_sus_dias_vacios(construir_plan):
     # Arrange
     plan = construir_plan()
 
     # Act
     respuesta = plan_to_response(plan)
 
-    # Assert
-    assert respuesta.dias == []
+    # Assert — I-P: el plan nace con los días 1..15 sin tiempos de comida
+    assert [d.numero_dia for d in respuesta.dias] == list(range(1, 16))
+    assert all(d.tiempos_comida == [] for d in respuesta.dias)
 
 
 def test_mapear_un_dia_y_un_tiempo_de_comida_por_separado_conserva_su_identidad(

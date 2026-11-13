@@ -105,10 +105,11 @@ async def test_copia_la_estructura_completa_de_la_plantilla_al_plan(
     # Act
     plan = await caso_de_uso.ejecutar(comando(plantilla.id))
 
-    # Assert — estructura copiada
+    # Assert — estructura copiada sobre los 15 días que el plan ya trae (I-P)
     assert plan.estado is EstadoPlan.ACTIVO
     assert plan.duracion == plantilla.duracion
-    assert [d.numero_dia for d in plan.dias] == [1, 2]
+    assert [d.numero_dia for d in plan.dias] == list(range(1, 16))
+    assert [d.numero_dia for d in plan.dias if d.tiempos_comida] == [1, 2]
 
     nombres = [
         receta.nombre
@@ -151,7 +152,7 @@ async def test_la_porcion_del_plan_proviene_de_la_plantilla_no_del_catalogo(
     assert receta.porcion.cantidad == Decimal("150")
 
 
-async def test_plantilla_sin_dias_produce_un_plan_vacio_pero_valido(
+async def test_plantilla_sin_dias_produce_un_plan_con_sus_dias_vacios(
     caso_de_uso,
     plan_repo_mock,
     plantilla_repo_mock,
@@ -167,7 +168,8 @@ async def test_plantilla_sin_dias_produce_un_plan_vacio_pero_valido(
     plan = await caso_de_uso.ejecutar(comando(plantilla.id))
 
     # Assert
-    assert plan.dias == []
+    assert [d.numero_dia for d in plan.dias] == list(range(1, 16))
+    assert all(d.tiempos_comida == [] for d in plan.dias)
     catalogo_repo_mock.obtener_por_id.assert_not_awaited()
     plan_repo_mock.guardar.assert_awaited_once_with(plan)
 

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plan_nutricional.application.commands import (
@@ -19,6 +19,7 @@ from plan_nutricional.application.use_cases import (
     ListarRecetasCatalogoHandler,
     ObtenerRecetaCatalogoPorIdHandler,
 )
+from plan_nutricional.domain.exceptions import RecetaCatalogoNoEncontradaError
 from plan_nutricional.domain.repositories import RecetaCatalogoRepository
 from plan_nutricional.infrastructure.persistence import (
     RecetaCatalogoRepositoryImpl,
@@ -53,7 +54,8 @@ async def crear_receta_catalogo(
             unidad=body.unidad,
         )
     )
-    return receta_catalogo_to_response(receta)
+    # Se relee para devolver las fechas de auditoría que fijó la persistencia (S23).
+    return receta_catalogo_to_response(await repo.obtener_por_id(receta.id) or receta)
 
 
 @router.get("", response_model=list[RecetaCatalogoResponse])
@@ -76,7 +78,7 @@ async def obtener_receta_catalogo(
         ObtenerRecetaCatalogoPorIdQuery(receta_catalogo_id=receta_catalogo_id)
     )
     if receta is None:
-        raise HTTPException(status_code=404, detail="Receta de catálogo no encontrada.")
+        raise RecetaCatalogoNoEncontradaError(receta_catalogo_id)
     return receta_catalogo_to_response(receta)
 
 
@@ -97,7 +99,7 @@ async def actualizar_receta_catalogo(
             unidad=body.unidad,
         )
     )
-    return receta_catalogo_to_response(receta)
+    return receta_catalogo_to_response(await repo.obtener_por_id(receta.id) or receta)
 
 
 @router.patch("/{receta_catalogo_id}/activar", status_code=204)

@@ -1,3 +1,6 @@
+from datetime import datetime
+
+from plan_nutricional.application.reloj import ZONA_NEGOCIO
 from plan_nutricional.domain.model import (
     PlanDia,
     PlanNutricional,
@@ -21,6 +24,11 @@ from plan_nutricional.presentation.api.schemas.schemas import (
     RecetaResponse,
     TiempoComidaResponse,
 )
+
+
+def _en_la_paz(instante: datetime | None) -> datetime | None:
+    # S23: se guardan como instante (timestamptz) y se devuelven en UTC-4 con "-04:00".
+    return instante.astimezone(ZONA_NEGOCIO) if instante is not None else None
 
 
 def receta_to_response(receta: Receta) -> RecetaResponse:
@@ -66,6 +74,8 @@ def plan_to_response(plan: PlanNutricional) -> PlanResponse:
         ),
         recomendacion_texto=plan.recomendacion.texto,
         dias=[plan_dia_to_response(d) for d in plan.dias],
+        fecha_creacion=_en_la_paz(plan.fecha_creacion),
+        fecha_modificacion=_en_la_paz(plan.fecha_modificacion),
     )
 
 
@@ -78,6 +88,8 @@ def receta_catalogo_to_response(receta: RecetaCatalogo) -> RecetaCatalogoRespons
         cantidad=receta.porcion_default.cantidad,
         unidad=receta.porcion_default.unidad,
         activa=receta.activa,
+        fecha_creacion=_en_la_paz(receta.fecha_creacion),
+        fecha_modificacion=_en_la_paz(receta.fecha_modificacion),
     )
 
 
@@ -115,4 +127,6 @@ def plantilla_to_response(plantilla: PlantillaPlan) -> PlantillaResponse:
         descripcion=plantilla.descripcion,
         duracion_dias=plantilla.duracion.dias,
         dias=[plantilla_dia_to_response(d) for d in plantilla.dias],
+        fecha_creacion=_en_la_paz(plantilla.fecha_creacion),
+        fecha_modificacion=_en_la_paz(plantilla.fecha_modificacion),
     )

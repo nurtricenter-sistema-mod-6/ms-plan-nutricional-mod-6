@@ -67,6 +67,8 @@ def _plantilla_from_orm(row: PlantillaPlanORM) -> PlantillaPlan:
         descripcion=row.descripcion,
         duracion=DuracionPlan(dias=row.duracion_dias),
         dias=[_plantilla_dia_from_orm(d) for d in row.dias],
+        fecha_creacion=row.fecha_creacion,
+        fecha_modificacion=row.fecha_modificacion,
     )
 
 
@@ -113,12 +115,14 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
             )
             orm.dias = [_plantilla_dia_to_orm(d) for d in plantilla.dias]
             self._session.add(orm)
+            await self._session.flush()  # S19: ver PlanNutricionalRepositoryImpl.guardar
             return
 
         existing.nombre = plantilla.nombre
         existing.descripcion = plantilla.descripcion
 
         self._sync_dias(existing, plantilla)
+        await self._session.flush()
 
     def _sync_dias(self, existing: PlantillaPlanORM, plantilla: PlantillaPlan) -> None:
         domain_dia_ids = {d.id for d in plantilla.dias}
@@ -174,3 +178,9 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
         result = await self._session.execute(stmt)
         rows = result.unique().scalars().all()
         return [_plantilla_from_orm(r) for r in rows]
+
+    async def existe_con_nombre(self, nombre: str, excluir_id: UUID | None = None) -> bool:
+        stmt = select(PlantillaPlanORM.id).where(PlantillaPlanORM.nombre == nombre)
+        if excluir_id is not None:
+            stmt = stmt.where(PlantillaPlanORM.id != excluir_id)
+        return (await self._session.execute(stmt.limit(1))).first() is not None

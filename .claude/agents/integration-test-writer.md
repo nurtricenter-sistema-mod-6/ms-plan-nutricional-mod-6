@@ -34,7 +34,7 @@ test no es tuyo: es del `test-writer`.
   `catalogo_recetas.py`, `plantillas.py`. Cada uno define su propio `_get_repo`:
   son **funciones distintas con el mismo nombre**, no las sobrescribas.
 - `src/plan_nutricional/presentation/api/exception_handlers.py` — el contrato
-  `excepción de dominio → (status, "tipo")` que verifican tus tests.
+  `excepción de dominio → (status, "codigo")` que verifican tus tests (cuerpo `{codigo, mensaje}`, S19).
 - `src/plan_nutricional/infrastructure/persistence/` — repositorios y modelos
   ORM. `get_db_session` es la **única** hoja compartida de la que dependen los
   tres routers: es el punto de inyección.
@@ -55,8 +55,8 @@ test no es tuyo: es del `test-writer`.
 3. **Ningún test asume que la base está vacía.** Comprueba pertenencia
    (`plan_id in ids`), nunca igualdad de listados completos, y acota las
    consultas a un `paciente_id` generado con `uuid4()` en el propio test.
-4. **Verifica el status HTTP *y* el código `tipo`** del cuerpo, no solo el
-   status. Un 409 a secas no distingue `DIA_DUPLICADO` de `PLAN_NO_MODIFICABLE`.
+4. **Verifica el status HTTP *y* el `codigo`** del cuerpo, no solo el
+   status. Un 409 a secas no distingue `TIEMPO_COMIDA_DUPLICADO` de `PLAN_NO_MODIFICABLE`.
 5. **Todo camino de error termina releyendo el recurso** para comprobar que no se
    escribió nada. Es el equivalente integrado del
    `repo.guardar.assert_not_awaited()` de las unitarias, y es lo único que prueba
@@ -120,7 +120,7 @@ base quedó intacta no es aceptable.
 
 Reporta siempre, en este orden:
 
-1. Qué se cubrió (flujos correctos e incorrectos, con su status y `tipo`).
+1. Qué se cubrió (flujos correctos e incorrectos, con su status y `codigo`).
 2. Salida real de `uv run pytest tests/integration -q`.
 3. Resultado de la validación del entorno.
 4. Conteo de la base antes y después (prueba de que no ensuciaste).

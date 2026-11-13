@@ -8,6 +8,7 @@ import pytest
 
 from plan_nutricional.application.commands.commands import CrearPlantillaCommand
 from plan_nutricional.application.use_cases.crear_plantilla import CrearPlantillaUseCase
+from plan_nutricional.domain.exceptions import PlantillaDuplicadaError
 
 
 async def test_crear_una_plantilla_valida_la_devuelve_vacia_y_la_persiste(
@@ -56,4 +57,22 @@ async def test_crear_una_plantilla_con_una_duracion_no_permitida_no_persiste_nad
     with pytest.raises(ValueError):
         await caso_de_uso.ejecutar(comando)
 
+    plantilla_repo_mock.guardar.assert_not_awaited()
+
+
+async def test_crear_una_plantilla_con_un_nombre_ya_usado_lanza_duplicada_y_no_persiste(
+    plantilla_repo_mock,
+):
+    # Arrange
+    plantilla_repo_mock.existe_con_nombre.return_value = True
+    caso_de_uso = CrearPlantillaUseCase(plantilla_repo_mock)
+    comando = CrearPlantillaCommand(
+        nombre="Plantilla hipocalórica", descripcion="Base", duracion_dias=15
+    )
+
+    # Act / Assert
+    with pytest.raises(PlantillaDuplicadaError):
+        await caso_de_uso.ejecutar(comando)
+
+    plantilla_repo_mock.existe_con_nombre.assert_awaited_once_with("Plantilla hipocalórica")
     plantilla_repo_mock.guardar.assert_not_awaited()

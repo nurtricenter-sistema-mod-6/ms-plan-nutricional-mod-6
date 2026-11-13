@@ -1,7 +1,6 @@
 from plan_nutricional.application.use_cases.actualizar_receta_catalogo import (
     ActualizarRecetaCatalogoUseCase,
 )
-from plan_nutricional.application.use_cases.agregar_dia import AgregarDiaUseCase
 from plan_nutricional.application.use_cases.agregar_plantilla_dia import (
     AgregarPlantillaDiaUseCase,
 )
@@ -34,7 +33,6 @@ from plan_nutricional.application.use_cases.crear_plantilla import CrearPlantill
 from plan_nutricional.application.use_cases.crear_receta_catalogo import (
     CrearRecetaCatalogoUseCase,
 )
-from plan_nutricional.application.use_cases.eliminar_dia import EliminarDiaUseCase
 from plan_nutricional.application.use_cases.eliminar_plantilla_dia import (
     EliminarPlantillaDiaUseCase,
 )
@@ -55,6 +53,7 @@ from plan_nutricional.application.use_cases.plantilla_queries import (
     ListarPlantillasHandler,
     ObtenerPlantillaPorIdHandler,
 )
+from plan_nutricional.application.use_cases.vaciar_dia import VaciarDiaUseCase
 from plan_nutricional.application.use_cases.queries import (
     ListarPlanesActivosHandler,
     ObtenerPlanesPacienteHandler,
@@ -63,7 +62,6 @@ from plan_nutricional.application.use_cases.queries import (
 
 __all__ = [
     "ActualizarRecetaCatalogoUseCase",
-    "AgregarDiaUseCase",
     "AgregarPlantillaDiaUseCase",
     "AgregarPlantillaRecetaUseCase",
     "AgregarPlantillaTiempoComidaUseCase",
@@ -76,7 +74,6 @@ __all__ = [
     "CrearPlanDesdePlantillaUseCase",
     "CrearPlantillaUseCase",
     "CrearRecetaCatalogoUseCase",
-    "EliminarDiaUseCase",
     "EliminarPlantillaDiaUseCase",
     "EliminarPlantillaRecetaUseCase",
     "EliminarPlantillaTiempoComidaUseCase",
@@ -90,4 +87,5 @@ __all__ = [
     "ObtenerPlanesPacienteHandler",
     "ObtenerPlanPorIdHandler",
     "ObtenerPlantillaPorIdHandler",
+    "VaciarDiaUseCase",
 ]

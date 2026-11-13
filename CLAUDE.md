@@ -39,8 +39,10 @@ No hay linter ni formateador configurados.
 ## Trampas del entorno
 
 - **La BD escucha en el puerto 5434**, no en el 5432 — se eligió para no chocar con otros microservicios del diplomado. El default de `Settings.database_url` ya lo refleja.
-- **La API está dockerizada** (`plan_nutricional_api`, puerto 8010, `AUTH_HABILITADA=true`) y necesita la red `nurtricenter_net`, que crea el compose de `../../ms-api-gateway` (Consul + RabbitMQ + gateway). En el host (`uv run fastapi dev main.py`) la auth, Consul y RabbitMQ quedan **desactivados** por defecto: los activan `AUTH_HABILITADA`, `CONSUL_URL` y `RABBITMQ_URL`.
-- **Mensajería**: cada `guardar()` del repo de planes inserta en `outbox` los eventos del agregado (misma sesión). Una BD creada antes necesita `migraciones/001_mensajeria.sql` una vez.
+- **La API está dockerizada** (`plan_nutricional_api`, puerto 8010, `AUTH_HABILITADA=true`) y necesita la red `nurtricenter_net`, que crea el compose de `../../ms-api-gateway` (Consul + RabbitMQ + gateway). En el host (`uv run fastapi dev main.py`) Consul y RabbitMQ quedan desactivados por defecto (los activan `CONSUL_URL` y `RABBITMQ_URL`), pero la **autenticación está activada por defecto** (REGLAS S2, guía raíz §7): apagarla exige `AUTH_HABILITADA=false`, solo en desarrollo. Con rol `paciente`, la pertenencia se comprueba con el claim `paciente_id` (S4).
+- **Mensajería**: cada `guardar()` del repo de planes inserta en `outbox` los eventos del agregado (misma sesión). Una BD creada antes necesita `migraciones/001_mensajeria.sql` y `migraciones/002_auditoria.sql` una vez (ambos aditivos).
+- **Dead letters**: la cola `ms-plan-nutricional.eventos` se declara con DLX `nurtricenter.events.dlx` y `.dlq`. Si ya existía sin argumentos, hay que borrarla una vez (PRECONDITION_FAILED).
+- **FastAPI < 0.121**: el commit de `get_db_session` corre después de enviar la respuesta. Por eso los repositorios hacen `flush()` dentro de `guardar()`: así un error de la base es un 400/409 y no un 2xx falso.
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**, así que medir una subcarpeta suelta (`tests/unit/domain --cov`) falla aunque sus tests pasen: el denominador sigue siendo el paquete entero. La medición oficial es `tests/unit` completo.
 - **Al regenerar `htmlcov-unit/`** hay que borrar el `htmlcov-unit/.gitignore` que coverage.py recrea con `*`; si no, la evidencia queda invisible para git.
@@ -73,12 +75,15 @@ await self._repo.guardar(plan)
 
 **Unidad de trabajo por request**: `get_db_session` hace `commit` al salir y `rollback` si hay excepción.
 
-**Errores → HTTP**: `register_exception_handlers(app)` registra 21 manejadores que devuelven `{"detail": ..., "tipo": "<CODIGO>"}`. 404 para `*NoEncontrado*` (incluido `PacienteNoEncontrado`), 409 para `*Duplicado*` / `PlanNoModificable` / `TransicionEstadoInvalida` / `RecetaCatalogoInactiva`, 422 para `*FueraDeDuracion*` y `ValueError` genérico. Si añades una excepción de dominio, añade su manejador: hay un test que lo exige.
+**Errores → HTTP (S19)**: `register_exception_handlers(app)` instala el pipeline común del sistema (mismo patrón que ms-catering): todo error responde `{"codigo": "...", "mensaje": "..."}`. Cada excepción de dominio declara su `codigo` y `STATUS_POR_CODIGO` decide el status: 404 para `*NoEncontrado*`, 409 para `*Duplicado*` / `PlanNoModificable` / `TransicionEstadoInvalida` / `RecetaCatalogoInactiva`, y **400** para `*FueraDeDuracion*`, el `ValueError` de los VO (`VALOR_INVALIDO`) y la validación de Pydantic (`SOLICITUD_INVALIDA`). **No se usa 422** (guía raíz §7). Base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE`; bug → 500 `ERROR_INTERNO` con mensaje fijo. Si añades una excepción de dominio, dale un `codigo` y exportala en `domain/exceptions/__init__.py`: hay un test que exige su manejador.
 
 ## Invariantes de negocio que conviene saber de memoria
 
 - `DuracionPlan` solo admite **15 o 30 días**.
-- `1 <= numero_dia <= duracion.dias`.
+- **I-P (S18)**: el plan nace con exactamente los días `1..N`; no se agregan ni se borran (`DELETE /dias/{n}` vacía el día). Fuera de `1..N` → `DiaFueraDeDuracionError` (400).
+- Las recetas del plan son **copias** de las del catálogo (decisión D5).
+- La fecha de negocio sale de un `Reloj` en America/La_Paz (S21); nunca `date.today()` en el dominio.
+- `fecha_creacion`/`fecha_modificacion` las fija `infrastructure/persistence/auditoria.py` (S23), nunca un handler.
 - Transiciones de estado: `ACTIVO → {FINALIZADO, CANCELADO}`; ambos son terminales.
 - Un plan que no está `ACTIVO` rechaza cualquier modificación con `PlanNoModificableError`.
 - `PlantillaPlan` **no** tiene ciclo de vida: siempre es editable.

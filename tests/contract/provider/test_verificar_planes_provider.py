@@ -15,8 +15,10 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 
 import httpx
+import jwt
 import pytest
 import uvicorn
 from pact import Verifier
@@ -29,6 +31,20 @@ pytestmark = pytest.mark.contract
 
 PROVIDER = "ms-plan-nutricional"
 CONTRATOS_VERIFICADOS = ["app-paciente-ms-plan-nutricional.json"]
+# Paciente dueño del plan que preparan los provider states del contrato de app-paciente.
+PACIENTE_DEL_CONTRATO = "22222222-2222-4222-8222-222222222222"
+
+
+def _token(rol: str, **claims) -> str:
+    """JWT como el del api-gateway, firmado con la configuración que valida la app."""
+    payload = {
+        "sub": f"verificador-{rol}",
+        "rol": rol,
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+    } | claims
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
 def _puerto_libre() -> int:
@@ -56,6 +72,9 @@ def url_bd_provider() -> str:
 @pytest.fixture(scope="module")
 def servidor_provider(url_bd_provider: str) -> Iterator[str]:
     """Levanta la app de verificación con uvicorn en un hilo y devuelve su URL."""
+    # Independiente de un `.env` local que la apague: se verifica la app como en producción.
+    auth_previa = settings.auth_habilitada
+    settings.auth_habilitada = True
     puerto = _puerto_libre()
     config = uvicorn.Config(
         crear_app_provider(url_bd_provider),
@@ -79,6 +98,7 @@ def servidor_provider(url_bd_provider: str) -> Iterator[str]:
     finally:
         servidor.should_exit = True
         hilo.join(timeout=15)
+        settings.auth_habilitada = auth_previa
 
 
 @pytest.mark.parametrize("contrato", CONTRATOS_VERIFICADOS)
@@ -87,12 +107,15 @@ def test_provider_cumple_el_contrato(servidor_provider, carpeta_pacts, contrato)
     archivo = carpeta_pacts / contrato
     if not archivo.exists():
         pytest.skip(f"No existe {archivo.name}. Genéralo con: uv run pytest tests/contract/consumer")
-    assert httpx.get(f"{servidor_provider}/planes").status_code == 200
+    admin = {"Authorization": f"Bearer {_token('admin')}"}
+    assert httpx.get(f"{servidor_provider}/planes", headers=admin).status_code == 200
+    paciente = _token("paciente", paciente_id=PACIENTE_DEL_CONTRATO)
 
     verificador = (
         Verifier(PROVIDER, host="127.0.0.1")
         .add_transport(url=servidor_provider)
         .add_source(archivo)
+        .add_custom_header("Authorization", f"Bearer {paciente}")
         .state_handler(f"{servidor_provider}{RUTA_ESTADOS}", teardown=True, body=True)
     )
 

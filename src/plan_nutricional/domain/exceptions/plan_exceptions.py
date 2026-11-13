@@ -8,10 +8,14 @@ if TYPE_CHECKING:
 
 
 class PlanNutricionalDomainError(Exception):
-    pass
+    """Base de los errores de negocio. `codigo` es el que viaja en `{codigo, mensaje}` (S19)."""
+
+    codigo = "REGLA_DE_NEGOCIO"
 
 
 class PlanNoModificableError(PlanNutricionalDomainError):
+    codigo = "PLAN_NO_MODIFICABLE"
+
     def __init__(self, estado: EstadoPlan):
         super().__init__(
             f"No se puede modificar un plan en estado '{estado.value}'. "
@@ -20,18 +24,17 @@ class PlanNoModificableError(PlanNutricionalDomainError):
 
 
 class TransicionEstadoInvalidaError(PlanNutricionalDomainError):
+    codigo = "TRANSICION_ESTADO_INVALIDA"
+
     def __init__(self, estado_actual: EstadoPlan, estado_destino: EstadoPlan):
         super().__init__(
             f"No se puede pasar de '{estado_actual.value}' a '{estado_destino.value}'."
         )
 
 
-class DiaDuplicadoError(PlanNutricionalDomainError):
-    def __init__(self, numero_dia: int):
-        super().__init__(f"Ya existe un día con número '{numero_dia}' en el plan.")
-
-
 class DiaFueraDeDuracionError(PlanNutricionalDomainError):
+    codigo = "DIA_FUERA_DE_DURACION"
+
     def __init__(self, numero_dia: int, duracion: int):
         super().__init__(
             f"El día '{numero_dia}' excede la duración del plan ({duracion} días). "
@@ -40,11 +43,15 @@ class DiaFueraDeDuracionError(PlanNutricionalDomainError):
 
 
 class DiaNoEncontradoError(PlanNutricionalDomainError):
+    codigo = "DIA_NO_ENCONTRADO"
+
     def __init__(self, numero_dia: int):
         super().__init__(f"No existe un día con número '{numero_dia}' en el plan.")
 
 
 class TiempoComidaDuplicadoError(PlanNutricionalDomainError):
+    codigo = "TIEMPO_COMIDA_DUPLICADO"
+
     def __init__(self, tipo: TipoTiempoComida):
         super().__init__(
             f"El día ya tiene un tiempo de comida de tipo '{tipo.value}'."
@@ -52,6 +59,8 @@ class TiempoComidaDuplicadoError(PlanNutricionalDomainError):
 
 
 class TiempoComidaNoEncontradoError(PlanNutricionalDomainError):
+    codigo = "TIEMPO_COMIDA_NO_ENCONTRADO"
+
     def __init__(self, tipo: TipoTiempoComida):
         super().__init__(
             f"No existe un tiempo de comida de tipo '{tipo.value}' en el día."
@@ -59,6 +68,8 @@ class TiempoComidaNoEncontradoError(PlanNutricionalDomainError):
 
 
 class RecetaDuplicadaError(PlanNutricionalDomainError):
+    codigo = "RECETA_DUPLICADA"
+
     def __init__(self, nombre: str):
         super().__init__(
             f"La receta '{nombre}' ya está asignada a este tiempo de comida."
@@ -66,17 +77,23 @@ class RecetaDuplicadaError(PlanNutricionalDomainError):
 
 
 class RecetaNoEncontradaError(PlanNutricionalDomainError):
+    codigo = "RECETA_NO_ENCONTRADA"
+
     def __init__(self, receta_id: UUID):
         super().__init__(f"No existe una receta con id '{receta_id}' en el tiempo de comida.")
 
 
 class PlanNoEncontradoError(PlanNutricionalDomainError):
+    codigo = "PLAN_NO_ENCONTRADO"
+
     def __init__(self, id: UUID):
         super().__init__(f"No se encontró un plan nutricional con id '{id}'.")
 
 
 class PacienteNoEncontradoError(PlanNutricionalDomainError):
     """El BC de Pacientes no reconoce al paciente (respuesta 404 de ms-pacientes)."""
+
+    codigo = "PACIENTE_NO_ENCONTRADO"
 
     def __init__(self, paciente_id: UUID):
         super().__init__(f"No se encontró un paciente con id '{paciente_id}' en ms-pacientes.")

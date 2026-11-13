@@ -7,13 +7,14 @@ Se divide en dos bloques:
 2. **Mocks de los puertos** — dobles de prueba que sustituyen a los repositorios.
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 
+from plan_nutricional.application.reloj import ZONA_NEGOCIO, Reloj
 from plan_nutricional.domain.model import (
     DuracionPlan,
     EstadoPlan,
@@ -53,18 +54,17 @@ def necesidad() -> NecesidadNutricional:
 def construir_plan(necesidad):
     """Factory de PlanNutricional.
 
-    Por defecto devuelve un plan de 15 días, en estado ACTIVO y sin días
-    agregados. Los parámetros permiten variar solo lo que el test necesita:
+    Por defecto devuelve un plan de 15 días, en estado ACTIVO. El plan nace con
+    sus días 1..N vacíos (invariante I-P). Los parámetros permiten variar solo lo
+    que el test necesita:
 
-        plan = construir_plan()                              # 15 días, vacío
-        plan = construir_plan(dias_duracion=30)              # 30 días
-        plan = construir_plan(dias=[1, 2])                   # con dos días
+        plan = construir_plan()                              # 15 días vacíos
+        plan = construir_plan(dias_duracion=30)              # 30 días vacíos
         plan = construir_plan(estado=EstadoPlan.FINALIZADO)  # no modificable
     """
 
     def _construir(
         dias_duracion: int = 15,
-        dias: list[int] | None = None,
         estado: EstadoPlan = EstadoPlan.ACTIVO,
     ) -> PlanNutricional:
         plan = PlanNutricional.crear(
@@ -74,11 +74,9 @@ def construir_plan(necesidad):
             necesidad=necesidad,
             recomendacion=RecomendacionNutricional(texto="Dieta hipocalórica"),
         )
-        for numero_dia in dias or []:
-            plan.agregar_dia(numero_dia)
         # El estado se cambia al final: un plan no ACTIVO ya no admite cambios.
         if estado is not EstadoPlan.ACTIVO:
-            plan.cambiar_estado(estado)
+            plan.cambiar_estado(estado, FECHA_INICIO)
         return plan
 
     return _construir
@@ -111,6 +109,26 @@ def construir_plantilla():
 
 
 # ---------------------------------------------------------------------------
+# Reloj del negocio (S21)
+# ---------------------------------------------------------------------------
+
+class RelojFijo(Reloj):
+    """Reloj de prueba: siempre devuelve el mismo instante, en hora de La Paz."""
+
+    def __init__(self, instante: datetime) -> None:
+        self._instante = instante
+
+    def ahora(self) -> datetime:
+        return self._instante
+
+
+@pytest.fixture
+def reloj_fijo() -> RelojFijo:
+    """10 de marzo de 2026 a las 09:00 en La Paz."""
+    return RelojFijo(datetime(2026, 3, 10, 9, 0, tzinfo=ZONA_NEGOCIO))
+
+
+# ---------------------------------------------------------------------------
 # Mocks de los puertos (interfaces ABC definidas en el dominio)
 # ---------------------------------------------------------------------------
 
@@ -122,11 +140,15 @@ def plan_repo_mock() -> AsyncMock:
 
 @pytest.fixture
 def catalogo_repo_mock() -> AsyncMock:
-    """Doble de RecetaCatalogoRepository."""
-    return AsyncMock(spec=RecetaCatalogoRepository)
+    """Doble de RecetaCatalogoRepository. Por defecto ningún nombre está ocupado."""
+    mock = AsyncMock(spec=RecetaCatalogoRepository)
+    mock.existe_con_nombre.return_value = False
+    return mock
 
 
 @pytest.fixture
 def plantilla_repo_mock() -> AsyncMock:
-    """Doble de PlantillaPlanRepository."""
-    return AsyncMock(spec=PlantillaPlanRepository)
+    """Doble de PlantillaPlanRepository. Por defecto ningún nombre está ocupado."""
+    mock = AsyncMock(spec=PlantillaPlanRepository)
+    mock.existe_con_nombre.return_value = False
+    return mock
