@@ -6,7 +6,9 @@ from plan_nutricional.domain.exceptions.catalogo_exceptions import (
 from plan_nutricional.domain.exceptions.plan_exceptions import (
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
+    FechaInicioFueraDeRangoError,
     PacienteNoEncontradoError,
+    PacienteRequeridoError,
     PlanNoEncontradoError,
     PlanNoModificableError,
     PlanNutricionalDomainError,
@@ -28,6 +30,8 @@ from plan_nutricional.domain.exceptions.plantilla_exceptions import (
 )
 
 __all__ = [
+    "FechaInicioFueraDeRangoError",
+    "PacienteRequeridoError",
     "DiaFueraDeDuracionError",
     "DiaNoEncontradoError",
     "PacienteNoEncontradoError",

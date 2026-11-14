@@ -15,6 +15,7 @@ cubren `tests/integration/test_planes_api_flujo_incorrecto.py` y
 """
 
 import json
+from datetime import date
 from uuid import uuid4
 
 import asyncpg
@@ -30,7 +31,9 @@ from plan_nutricional.domain import exceptions as excepciones_de_dominio
 from plan_nutricional.domain.exceptions import (
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
+    FechaInicioFueraDeRangoError,
     PacienteNoEncontradoError,
+    PacienteRequeridoError,
     PlanNoEncontradoError,
     PlanNoModificableError,
     PlanNutricionalDomainError,
@@ -113,6 +116,12 @@ CASOS = [
     ),
     # 400 — la petición viola una regla de negocio (S19: nunca 422)
     (DiaFueraDeDuracionError(99, 15), 400, "DIA_FUERA_DE_DURACION"),
+    (
+        FechaInicioFueraDeRangoError(date(9999, 12, 31), date(2000, 1, 1), date(2099, 12, 31)),
+        400,
+        "FECHA_INICIO_FUERA_DE_RANGO",
+    ),
+    (PacienteRequeridoError(), 400, "PACIENTE_REQUERIDO"),
     (
         PlantillaDiaFueraDeDuracionError(99, 15),
         400,

@@ -97,3 +97,19 @@ class PacienteNoEncontradoError(PlanNutricionalDomainError):
 
     def __init__(self, paciente_id: UUID):
         super().__init__(f"No se encontró un paciente con id '{paciente_id}' en ms-pacientes.")
+
+
+class FechaInicioFueraDeRangoError(PlanNutricionalDomainError):
+    codigo = "FECHA_INICIO_FUERA_DE_RANGO"
+
+    def __init__(self, fecha_inicio, minima, maxima):
+        super().__init__(
+            f"La fecha de inicio '{fecha_inicio}' está fuera del rango admitido ({minima} a {maxima})."
+        )
+
+
+class PacienteRequeridoError(PlanNutricionalDomainError):
+    codigo = "PACIENTE_REQUERIDO"
+
+    def __init__(self):
+        super().__init__("El plan necesita el identificador del paciente; no puede ser vacío.")

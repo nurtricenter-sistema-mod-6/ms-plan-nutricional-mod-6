@@ -80,6 +80,7 @@ await self._repo.guardar(plan)
 ## Invariantes de negocio que conviene saber de memoria
 
 - `DuracionPlan` solo admite **15 o 30 días**.
+- **I-P1 / I-P2 (S26)**: `crear()` rechaza un `paciente_id` en ceros (`PACIENTE_REQUERIDO`, 400) y una `fecha_inicio` fuera de 2000-01-01..2099-12-31 (`FECHA_INICIO_FUERA_DE_RANGO`, 400; mismo rango que ms-catering). Se valida antes del `timedelta`: una fecha extrema nunca llega a 500.
 - **I-P (S18)**: el plan nace con exactamente los días `1..N`; no se agregan ni se borran (`DELETE /dias/{n}` vacía el día). Fuera de `1..N` → `DiaFueraDeDuracionError` (400).
 - Las recetas del plan son **copias** de las del catálogo (decisión D5).
 - La fecha de negocio sale de un `Reloj` en America/La_Paz (S21); nunca `date.today()` en el dominio.

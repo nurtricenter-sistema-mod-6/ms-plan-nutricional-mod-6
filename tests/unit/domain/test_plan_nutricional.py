@@ -482,3 +482,53 @@ def test_un_plan_recien_creado_expone_todos_sus_datos_de_cabecera(necesidad):
     assert plan.recomendacion.texto == "Dieta hipocalórica"
     assert plan.es_activo is True
     assert len(plan.dias) == 15
+
+
+# ---------------------------------------------------------------------------
+# Datos de entrada fuera del dominio (S26)
+# ---------------------------------------------------------------------------
+
+def _crear(paciente_id, fecha_inicio, dias=15):
+    return PlanNutricional.crear(
+        paciente_id=paciente_id,
+        fecha_inicio=fecha_inicio,
+        duracion=DuracionPlan(dias=dias),
+        necesidad=NecesidadNutricional(
+            calorias=Decimal("2000"),
+            proteinas=Decimal("100"),
+            grasas=Decimal("70"),
+            carbohidratos=Decimal("250"),
+        ),
+        recomendacion=RecomendacionNutricional(texto="Hidratarse"),
+    )
+
+
+class TestCrearPlanConDatosFueraDelDominio:
+
+    @pytest.mark.parametrize("fecha_inicio", [date(9999, 12, 31), date(2100, 1, 1), date(1999, 12, 31)])
+    def test_una_fecha_de_inicio_fuera_del_rango_se_rechaza_con_su_codigo(self, fecha_inicio):
+        # Arrange
+        from plan_nutricional.domain.exceptions.plan_exceptions import FechaInicioFueraDeRangoError
+
+        # Act / Assert
+        with pytest.raises(FechaInicioFueraDeRangoError) as error:
+            _crear(uuid4(), fecha_inicio)
+        assert error.value.codigo == "FECHA_INICIO_FUERA_DE_RANGO"
+
+    def test_la_ultima_fecha_de_inicio_admitida_crea_el_plan(self):
+        # Act
+        plan = _crear(uuid4(), date(2099, 12, 17), dias=15)
+
+        # Assert
+        assert plan.fecha_fin == date(2099, 12, 31)
+
+    def test_un_paciente_id_vacio_se_rechaza_sin_inventar_el_dato(self):
+        # Arrange
+        from uuid import UUID
+
+        from plan_nutricional.domain.exceptions.plan_exceptions import PacienteRequeridoError
+
+        # Act / Assert
+        with pytest.raises(PacienteRequeridoError) as error:
+            _crear(UUID(int=0), date(2026, 1, 1))
+        assert error.value.codigo == "PACIENTE_REQUERIDO"

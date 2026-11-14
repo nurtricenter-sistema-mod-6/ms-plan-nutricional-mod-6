@@ -19,9 +19,16 @@ from plan_nutricional.domain.model.value_objects import (
 from plan_nutricional.domain.exceptions.plan_exceptions import (
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
+    FechaInicioFueraDeRangoError,
+    PacienteRequeridoError,
     PlanNoModificableError,
     TransicionEstadoInvalidaError,
 )
+
+# I-P2 (S26): rango de fechas admitido, el mismo de ms-catering (I-C2). Se valida antes de
+# cualquier `timedelta` para que una fecha extrema nunca llegue a OverflowError (500).
+FECHA_INICIO_MINIMA = date(2000, 1, 1)
+FECHA_INICIO_MAXIMA = date(2099, 12, 31)
 
 
 # ---------------------------------------------------------------------------
@@ -53,6 +60,12 @@ class PlanNutricional:
         necesidad: NecesidadNutricional,
         recomendacion: RecomendacionNutricional,
     ) -> "PlanNutricional":
+        # I-P1 (D6): el paciente es obligatorio; un UUID en ceros es un dato faltante, no un id.
+        if paciente_id is None or paciente_id.int == 0:
+            raise PacienteRequeridoError()
+        # I-P2 (S26)
+        if not (FECHA_INICIO_MINIMA <= fecha_inicio <= FECHA_INICIO_MAXIMA):
+            raise FechaInicioFueraDeRangoError(fecha_inicio, FECHA_INICIO_MINIMA, FECHA_INICIO_MAXIMA)
         plan_id = uuid4()
         fecha_fin = fecha_inicio + timedelta(days=duracion.dias - 1)
         instance = cls.__new__(cls)

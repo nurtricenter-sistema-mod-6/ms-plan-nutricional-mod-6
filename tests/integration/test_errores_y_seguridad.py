@@ -158,6 +158,11 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
                                           "duracion_dias": 15}}, 400, "SOLICITUD_INVALIDA"),
         ("POST", "/plantillas", {"json": {"nombre": "P", "descripcion": "d",
                                           "duracion_dias": 7}}, 400, "VALOR_INVALIDO"),
+        # S26: fecha extrema y paciente en ceros son 400 con su código, nunca 500 ni un 201.
+        ("POST", "/planes", {"json": {**cuerpo_plan(str(uuid4())), "fecha_inicio": "9999-12-31"}},
+         400, "FECHA_INICIO_FUERA_DE_RANGO"),
+        ("POST", "/planes", {"json": cuerpo_plan("00000000-0000-0000-0000-000000000000")},
+         400, "PACIENTE_REQUERIDO"),
         ("PUT", "/planes", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
         ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
     ]
