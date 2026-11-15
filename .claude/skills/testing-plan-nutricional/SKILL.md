@@ -12,7 +12,7 @@ description: Convenciones de testing de ms-plan-nutricional — patrón AAA, nam
 | Value Object, entidad, Aggregate Root | `tests/unit/domain/` | ninguno — objetos reales |
 | Caso de uso (`use_cases/*.py`) | `tests/unit/application/` | `AsyncMock(spec=<PuertoABC>)` |
 | Mappers, tabla excepción→HTTP, composición de la app | `tests/unit/presentation/` | ninguno — funciones puras y `FastAPI()` desnudo, **sin base de datos** |
-| Gateways hacia otros bounded contexts | `tests/unit/infrastructure/` | ninguno — el mock es determinista, no hace red |
+| Infraestructura sin I/O (consumidor, relay, reloj, mapeo ORM) | `tests/unit/infrastructure/` | ninguno — sin red ni base |
 | **Cuerpos** de endpoint y SQL de los repositorios | `tests/integration/` | ninguno — PostgreSQL real |
 
 Fixtures compartidas: `tests/conftest.py` (unitarias),
@@ -35,7 +35,6 @@ frontera es si hace **I/O**:
   recuperan de `app.exception_handlers[<Excepcion>]` sobre un `FastAPI()` vacío
   y se invocan directamente. Unitarias. Que FastAPI **enrute** de verdad esa
   excepción durante una petición sigue siendo integración.
-- `PacienteGatewayMock` deriva datos del UUID, sin red. Unitaria.
 - Un repositorio ejecutando SQL o un endpoint atendiendo HTTP: integración,
   siempre.
 

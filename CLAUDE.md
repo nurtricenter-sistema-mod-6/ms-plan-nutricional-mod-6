@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Qué es esto
 
-`ms-plan-nutricional` — microservicio del BC3 (Planificación Nutricional) del sistema NUR-TRICENTER. FastAPI + SQLAlchemy async + PostgreSQL, Python >= 3.12, gestionado con **uv** (no pip, no poetry).
+`ms-plan-nutricional` — microservicio del BC2 (Planificación Nutricional) del sistema NUR-TRICENTER. FastAPI + SQLAlchemy async + PostgreSQL, Python >= 3.12, gestionado con **uv** (no pip, no poetry).
 
 La documentación del proyecto está en español y los nombres de test también. Mantén ese idioma.
 
@@ -45,7 +45,7 @@ No hay linter ni formateador configurados.
 - **FastAPI < 0.121**: el commit de `get_db_session` corre después de enviar la respuesta. Por eso los repositorios hacen `flush()` dentro de `guardar()`: así un error de la base es un 400/409 y no un 2xx falso.
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**, así que medir una subcarpeta suelta (`tests/unit/domain --cov`) falla aunque sus tests pasen: el denominador sigue siendo el paquete entero. La medición oficial es `tests/unit` completo.
-- **Al regenerar `htmlcov-unit/`** hay que borrar el `htmlcov-unit/.gitignore` que coverage.py recrea con `*`; si no, la evidencia queda invisible para git.
+- **`htmlcov-unit/` y `coverage-unit.xml` no se versionan** (el `.gitignore` de la raíz ignora `htmlcov*/` y `coverage*.xml`): se regeneran localmente con el comando de arriba.
 
 ## Arquitectura
 
@@ -53,9 +53,9 @@ Clean Architecture + DDD + CQRS ligero. Dependencias hacia adentro: `presentatio
 
 ```
 src/plan_nutricional/
-├── domain/          model/ (3 Aggregate Roots + entidades + VOs + enums), exceptions/, repositories/ (puertos ABC), gateways/
+├── domain/          model/ (3 Aggregate Roots + entidades + VOs + enums), exceptions/, repositories/ (puertos ABC)
 ├── application/     commands/ y queries/ (dataclasses frozen), use_cases/ (una clase por caso de uso)
-├── infrastructure/  persistence/ (ORM + impl. de los 3 repos), config/settings.py, gateways/ (mock de pacientes)
+├── infrastructure/  persistence/ (ORM + impl. de los 3 repos), config/settings.py (sin puerto hacia ms-pacientes, A4)
 └── presentation/    api/routers/ (3), api/schemas/ (Pydantic + mappers), exception_handlers.py, main.py
 ```
 
@@ -111,7 +111,6 @@ Antes de escribir cualquier test, carga la skill correspondiente: `testing-plan-
 |---|---|
 | Dominio, casos de uso | `tests/unit/domain/`, `tests/unit/application/` |
 | Mappers, tabla excepción→HTTP, composición de la app | `tests/unit/presentation/` |
-| Gateways mock | `tests/unit/infrastructure/` |
 | Cuerpos de endpoint, SQL de repositorios | `tests/integration/` |
 
 Prohibido en `tests/unit/`: doblar `AsyncSession`, simular resultados de SQLAlchemy, levantar un cliente HTTP.

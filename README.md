@@ -1,8 +1,9 @@
-# ms-plan-nutricional — BC3 Planificación Nutricional
+# ms-plan-nutricional — BC2 Planificación Nutricional
 
 **Sistema:** NUR-TRICENTER — Sistema Integral de Gestión Nutricional  
 **Responsable:** Luis Humberto Navarro Ribeiro  
-**Bounded Context:** BC3 – Planificación Nutricional  
+**Bounded Context:** BC2 – Planificación Nutricional  
+**Diseño del servicio:** [`docs/DESIGN.md`](docs/DESIGN.md)  
 **Repositorio:** _<!-- TODO: reemplazar por la URL del repositorio GitHub -->_ `https://github.com/luishumbertonavarro/ms-plan-nutricional`
 
 Microservicio desarrollado aplicando **Domain Driven Design (DDD)**, **Arquitectura Limpia (Clean Architecture)**
@@ -413,19 +414,17 @@ porque entonces el servicio tampoco usa el broker.
 
 ---
 
-## Datos de Otros Bounded Contexts (Mockups)
+## Datos de Otros Bounded Contexts
 
-`ms-plan-nutricional` es **dueño exclusivo** de los datos de BC3 (Plan, Días, Tiempos, Recetas).
-Los datos que **provienen de otros microservicios** se reciben a través de **interfaces (puertos)**
-con implementaciones mock para desarrollo:
+`ms-plan-nutricional` es **dueño exclusivo** de los datos de BC2 (Plan, Días, Tiempos, Recetas).
+Los datos que **provienen de otros microservicios** llegan por eventos y réplicas locales (A4: no hay
+HTTP síncrono entre servicios). No hay ningún puerto hacia ms-pacientes: el puerto `PacienteGateway` y su
+mock, que ningún caso de uso usaba, se retiraron en P9.
 
-| Dato | Origen | Interfaz | Mock actual |
-|---|---|---|---|
-| Datos del paciente (nombre, código) | **ms-pacientes** (BC1) | `PacienteGateway` | `PacienteGatewayMock`; sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
-| Confirmación de contrato activo | **ms-contratos** (BC4) | referenciado por ID (UUID) | campo `paciente_id` en `PlanNutricional` |
-
-Cuando los microservicios externos estén disponibles, basta reemplazar los mocks por implementaciones HTTP
-sin tocar el dominio.
+| Dato | Origen | Cómo llega |
+|---|---|---|
+| Identidad del paciente | **ms-pacientes** (BC1) | Solo el `paciente_id` (UUID) del plan; sus datos no se consultan |
+| Asesoramiento contratado | **ms-contratos** (BC3) | Eventos `servicio.contratado` (ASESORAMIENTO) y `contrato.cancelado`, en la réplica `asesoramientos_habilitados` |
 
 ---
 
@@ -464,15 +463,13 @@ src/plan_nutricional/
 │   │   ├── value_objects.py             # NecesidadNutricional, DuracionPlan, RecomendacionNutricional, Porcion
 │   │   └── enums.py                     # EstadoPlan, TipoTiempoComida
 │   ├── exceptions/                      # plan_exceptions.py, catalogo_exceptions.py, plantilla_exceptions.py
-│   ├── repositories/                    # PlanNutricionalRepository, RecetaCatalogoRepository, PlantillaPlanRepository
-│   └── gateways/                        # PacienteGateway (interfaz hacia BC1)
+│   └── repositories/                    # PlanNutricionalRepository, RecetaCatalogoRepository, PlantillaPlanRepository
 ├── application/
 │   ├── commands/                        # Dataclasses de comandos
 │   ├── queries/                         # Dataclasses de consultas
 │   └── use_cases/                       # Un archivo por caso de uso (planes, catálogo y plantillas)
 ├── infrastructure/
-│   ├── persistence/                     # ORM models + repositorios (plan, catálogo, plantilla)
-│   └── gateways/                        # PacienteGatewayMock
+│   └── persistence/                     # ORM models + repositorios (plan, catálogo, plantilla)
 └── presentation/
     └── api/
         ├── routers/                     # planes.py, catalogo_recetas.py, plantillas.py
@@ -547,13 +544,11 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 
 | Alcance | Detalle |
 |---|---|
-| Capa unitaria (sin I/O) | 388 tests — dominio, casos de uso con **mocks** de los repositorios (`AsyncMock(spec=...)`), mappers, pipeline de errores, seguridad, consumidor (M2/M3), auditoría, reloj y mapeo ORM |
-| Integración (API + BD) | 66 tests — `httpx.AsyncClient` contra la app FastAPI real y PostgreSQL, **sin mocks**: flujos de planes, errores y seguridad, auditoría e inbox del consumidor |
-| Entorno de pruebas | 10 tests que validan las reglas del propio entorno de integración (ver `tests/README.md` §9) |
-| Contratos (Pact) | 3 interacciones consumer en 1 relación · 1 verificación de provider · 12 tests del guardián |
-| **Cobertura de la capa unitaria** | **81,81 %** de todo el microservicio, sin base de datos (medición oficial) |
-| Suite completa | 537 tests en verde, 0 fallos, con PostgreSQL levantado |
-| Cobertura de la suite completa | 89 %, con PostgreSQL levantado |
+| Capa unitaria (sin I/O) | 420 tests (dominio 136, aplicación 101, presentación 134, infraestructura 49) — dominio, casos de uso con **mocks** de los repositorios (`AsyncMock(spec=...)`), mappers, pipeline de errores, seguridad, consumidor (M2/M3), auditoría, reloj y mapeo ORM |
+| Integración (API + BD) | 101 tests (incluye 10 del guardián del entorno) — `httpx.AsyncClient` contra la app FastAPI real y PostgreSQL, **sin mocks**: flujos de planes, errores y seguridad, auditoría, inbox del consumidor y outbox |
+| Contratos (Pact) | 16 tests: 3 interacciones del consumidor simulado `app-paciente` → ms-plan-nutricional · 1 verificación de provider · 12 del guardián |
+| **Cobertura de la capa unitaria** | **81,75 %** de todo el microservicio, sin base de datos (medición oficial). `htmlcov-unit/` y `coverage-unit.xml` no se versionan: se regeneran con el comando de arriba |
+| Suite completa | 537 tests (420 unitarias + 101 de integración + 16 de contrato) |
 
 `pyproject.toml` fija `fail_under = 80`: la suite falla si la cobertura cae por
 debajo del mínimo exigido. Los dos números no miden lo mismo y `tests/README.md`
@@ -624,16 +619,16 @@ pruebas de integración y los hallazgos.
 | Componente | Estado |
 |---|---|
 | Capa de Dominio (AR, Entidades, VOs, Excepciones) | Completo — incluye `PlanNutricional`, `RecetaCatalogo` y `PlantillaPlan` |
-| Interfaces de Repositorio y Gateway | Completo |
+| Interfaces de Repositorio | Completo |
 | Capa de Aplicación (casos de uso, queries) | Completo |
-| Pruebas unitarias | 388 tests · `pytest` + `unittest.mock` · **81,81 % de cobertura**, umbral `fail_under = 80` |
-| Pruebas de integración | 66 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` |
+| Pruebas unitarias | 420 tests · `pytest` + `unittest.mock` · **81,75 % de cobertura**, umbral `fail_under = 80` |
+| Pruebas de integración | 101 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` |
 | Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
 | Entorno de pruebas para IA | 3 subagentes (`test-writer`, `integration-test-writer`, `pact-writer`) + 3 skills + 2 guardianes automáticos (10 + 12 tests) |
 | API REST (FastAPI, endpoints, schemas) | Completo — `/planes`, `/catalogo-recetas`, `/plantillas` |
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
 | Mensajería | Outbox + relay, consumidor con inbox, DLX `nurtricenter.events.dlx` y cola `.dlq` (M2/M3) |
-| Gateway Pacientes | `PacienteGatewayMock` para pruebas unitarias, aún no cableado en los casos de uso; sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
+| Datos de pacientes | Sin puerto hacia ms-pacientes (A4). `PacienteGatewayHttp` se quitó en INC-5 (opción A) y el puerto con su mock en P9 |
 | Base de datos | DDL en `bd-ms-plan-nutricional.sql` · se crea automáticamente con Docker |
 
 ---

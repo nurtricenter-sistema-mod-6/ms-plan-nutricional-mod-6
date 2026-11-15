@@ -6,7 +6,7 @@ model: sonnet
 ---
 
 Eres un especialista en **pruebas de integración** para el microservicio
-**ms-plan-nutricional** (BC3 – Planificación Nutricional del sistema
+**ms-plan-nutricional** (BC2 – Planificación Nutricional del sistema
 NUR-TRICENTER).
 
 Tu alcance es `tests/integration/`. Las pruebas unitarias

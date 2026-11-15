@@ -1,20 +1,22 @@
 # Pruebas — ms-plan-nutricional
 
-Suite de pruebas del BC3 – Planificación Nutricional. Recoge tres talleres
+Suite de pruebas del BC2 – Planificación Nutricional. Recoge tres talleres
 aplicados al caso de estudio del proyecto final:
 
-- **Taller de Unit Tests** → `tests/unit/` — 388 tests, sin base de datos.
-- **Taller de Integration Tests** → `tests/integration/` — 66 tests contra la API
-  y PostgreSQL reales, más 13 que validan el propio entorno
+- **Taller de Unit Tests** → `tests/unit/` — 420 tests, sin base de datos.
+- **Taller de Integration Tests** → `tests/integration/` — 101 tests contra la API
+  y PostgreSQL reales (10 de ellos validan el propio entorno)
   (ver [sección 10](#10-pruebas-de-integración)).
 - **Taller de Contract Testing (Pact)** → `tests/contract/` — 3 interacciones
-  consumer, 1 verificación de provider y 12 tests que validan el entorno
+  del consumidor simulado `app-paciente`, 1 verificación de provider y 12 tests
+  que validan el entorno
   (ver [sección 11](#11-contract-testing-con-pact)).
 
-**485 tests · 81 % de cobertura solo con las unitarias** (medición de la parte P6 del plan
-de adecuación; los números de las secciones 7 y 8 son de la entrega anterior) (ver [sección 7](#7-cobertura), que explica por qué son dos números y
-no uno), además de **3 interacciones consumer, 1 verificación de provider y 12
-tests que validan el entorno** (ver [sección 11](#11-contract-testing-con-pact)).
+**537 tests · 81,75 % de cobertura solo con las unitarias** (conteo con
+`pytest --collect-only`, casos parametrizados incluidos; ver [sección 7](#7-cobertura)).
+El bloque de contrato (16 tests) son 3 interacciones del consumidor simulado
+`app-paciente`, 1 verificación de provider y 12 tests que validan el entorno
+(ver [sección 11](#11-contract-testing-con-pact)).
 
 ---
 
@@ -22,11 +24,11 @@ tests que validan el entorno** (ver [sección 11](#11-contract-testing-con-pact)
 
 | Capa | Pruebas unitarias | Pruebas de integración |
 |---|---|---|
-| `domain/` | **Sí** — 131 tests, con objetos reales | Indirectamente, a través de la API |
+| `domain/` | **Sí** — 136 tests, con objetos reales | Indirectamente, a través de la API |
 | `application/use_cases/` | **Sí** — 101 tests, repositorios mockeados | Indirectamente, a través de la API |
-| `infrastructure/` — gateways, consumidor (M2/M3), relay, reloj, auditoría, mapeo ORM | **Sí** — 54 tests, sin red ni base de datos | Inbox + efecto en una transacción (`test_consumidor_inbox.py`) |
+| `infrastructure/` — consumidor (M2/M3), relay, reloj, auditoría, mapeo ORM | **Sí** — 49 tests, sin red ni base de datos | Inbox + efecto en una transacción (`test_consumidor_inbox.py`); outbox en la misma transacción que el plan (`test_outbox_planes.py`) |
 | `infrastructure/` — repositorios | No — requiere PostgreSQL | **Sí** — mapeo ORM ↔ dominio y `commit`/`rollback` |
-| `presentation/` — mappers, pipeline de errores, seguridad, composición | **Sí** — 102 tests, sin HTTP ni base de datos | — |
+| `presentation/` — mappers, pipeline de errores, seguridad, composición | **Sí** — 134 tests, sin HTTP ni base de datos | — |
 | `presentation/` — cuerpos de endpoint | No — es la frontera HTTP | **Sí** — routers, `Depends` y errores en petición real |
 
 La división es deliberada: **cada capa se prueba con la herramienta que le
@@ -86,8 +88,8 @@ uv run pytest tests/unit --cov --cov-report=term-missing \
 uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 ```
 
-El reporte HTML de la capa unitaria queda en `htmlcov-unit/index.html` y está
-versionado en el repositorio:
+El reporte HTML de la capa unitaria queda en `htmlcov-unit/index.html`. No se
+versiona (se regenera localmente con el comando de arriba):
 
 ```powershell
 Start-Process .\htmlcov-unit\index.html    # Windows
@@ -138,7 +140,7 @@ tests/
 │   │   ├── test_exception_handlers.py    # tabla excepción → (status, tipo)
 │   │   └── test_composicion_de_la_app.py # routers, OpenAPI, inyección, engine
 │   ├── infrastructure/
-│   │   └── test_paciente_gateway_mock.py # gateway determinista, sin red
+│   │   └── test_consumidor.py · test_outbox_relay.py · test_mapeo_orm.py · …  # sin red ni base
 │   └── contract/                   # Pact: se organiza por rol (sección 11)
 │       ├── conftest.py             # carpeta pacts/, contrato_limpio, mock_server
 │       ├── consumer/
@@ -312,10 +314,11 @@ completa de transiciones de estado (7 combinaciones inválidas) en un solo test.
 > verifica ahora el cuerpo `{codigo, mensaje}` (S19) y el pipeline completo, y
 > `test_security.py` la autenticación por defecto y la pertenencia por `paciente_id`.
 > En integración: `test_errores_y_seguridad.py`, `test_auditoria_api.py` y
-> `test_consumidor_inbox.py`. Recuento actual por carpeta: dominio 131, aplicación 101,
-> presentación 102, infraestructura 54, integración 79 (66 + 13 del guardián) y contrato 18
-> (6 + 12 del guardián): **485 tests**. La tabla de abajo es el inventario de la entrega
-> anterior, por archivo.
+> `test_consumidor_inbox.py`; en P9, `test_outbox_planes.py` (3), y se retiró
+> `unit/infrastructure/test_paciente_gateway_mock.py` (5). Recuento actual por carpeta: dominio 136, aplicación 101,
+> presentación 134, infraestructura 49, integración 101 (incluye 10 del guardián) y
+> contrato 16 (3 + 1 + 12 del guardián): **537 tests**. Las tablas de abajo son el
+> inventario de la entrega anterior, por archivo; los totales vigentes son los de esta nota.
 
 ### Capa unitaria — 265 tests (entrega anterior)
 
@@ -334,7 +337,7 @@ completa de transiciones de estado (7 combinaciones inválidas) en un solo test.
 | `unit/presentation/test_exception_handlers.py` | 24 | Tabla excepción de dominio → `(status, codigo)`, y que ninguna excepción se quede sin manejador |
 | `unit/presentation/test_mappers.py` | 8 | Las 9 funciones dominio → Pydantic: aplanado de VO y jerarquía anidada |
 | `unit/presentation/test_composicion_de_la_app.py` | 5 | Routers montados, contrato OpenAPI, inyección por puerto, engine ↔ settings |
-| `unit/infrastructure/test_paciente_gateway_mock.py` | 5 | Gateway de pacientes: determinismo y cumplimiento del puerto |
+| `unit/infrastructure/test_paciente_gateway_mock.py` (retirado en P9) | 5 | Gateway de pacientes: determinismo y cumplimiento del puerto |
 | **Subtotal presentación + infraestructura** | **42** | |
 
 Archivos del bloque de aplicación: `test_crear_plan`, `test_agregar_dia`,
@@ -353,10 +356,10 @@ Archivos del bloque de aplicación: `test_crear_plan`, `test_agregar_dia`,
 | Archivo | Tests | Qué cubre |
 |---|---|---|
 | `integration/test_planes_api_flujo_incorrecto.py` | 13 | Errores 404 / 409 / 400 y ausencia de escritura tras el fallo |
-| `integration/test_convenciones_del_entorno.py` | 13 | Guardián: mocks, borrados, aislamiento, naming, Postman |
+| `integration/test_convenciones_del_entorno.py` | 13 | Guardián: mocks, borrados, aislamiento, naming, fechas |
 | `integration/test_planes_api_flujo_correcto.py` | 8 | Ciclo de vida completo del plan, consultas y aislamiento |
 
-**Total de la entrega anterior: 299 tests** (hoy 485, ver la nota de arriba).
+**Total de la entrega anterior: 299 tests** (hoy 537, ver la nota de arriba).
 
 ---
 
@@ -372,8 +375,8 @@ uv run pytest tests/unit --cov --cov-report=term-missing `
     --cov-report=html:htmlcov-unit --cov-report=xml:coverage-unit.xml
 ```
 
-No necesita PostgreSQL. Resultado: **82 %** (1525 statements + 180 ramas; 245
-statements sin cubrir).
+No necesita PostgreSQL. Resultado actual: **81,75 %**. La tabla por módulo es de la entrega anterior
+(82 % en total) y se conserva como referencia.
 
 | Módulo | Cobertura |
 |---|---|
@@ -382,7 +385,7 @@ statements sin cubrir).
 | `presentation/api/schemas/schemas.py` · `mappers.py` | 100 % |
 | `presentation/api/exception_handlers.py` | 100 % |
 | `infrastructure/persistence/orm_models.py` | 100 % |
-| `infrastructure/config/settings.py` · `gateways/paciente_gateway_mock.py` | 100 % |
+| `infrastructure/config/settings.py` · `gateways/paciente_gateway_mock.py` (retirado en P9) | 100 % |
 | `presentation/api/main.py` | 85 % |
 | `presentation/api/routers/planes.py` | 50 % |
 | `presentation/api/routers/plantillas.py` | 53 % |
@@ -393,8 +396,9 @@ statements sin cubrir).
 | `infrastructure/persistence/plantilla_plan_repository_impl.py` | 22 % |
 | **Total** | **82 %** |
 
-El reporte HTML versionado está en `htmlcov-unit/index.html` y el XML en
-`coverage-unit.xml`. Son la evidencia que acompaña a la presentación.
+El reporte HTML queda en `htmlcov-unit/index.html` y el XML en
+`coverage-unit.xml`. No se versionan: se regeneran localmente con el comando de
+arriba.
 
 ### 7.2 Reporte de la suite completa
 
@@ -450,17 +454,9 @@ cualquier invocación con `--cov`, así que medir una sola subcarpeta
 sigue siendo el paquete entero. **La medición oficial es siempre `tests/unit`
 completo.**
 
-`.coverage` y `htmlcov/` siguen en `.gitignore` por regenerables;
-`htmlcov-unit/` y `coverage-unit.xml` **sí** se versionan, porque son el
-entregable.
-
-> **Al regenerar `htmlcov-unit/`, borra el `.gitignore` que crea coverage.py
-> dentro de la carpeta.** La herramienta escribe siempre un
-> `htmlcov-unit/.gitignore` con `*`, que haría invisible el reporte para git:
->
-> ```powershell
-> Remove-Item .\htmlcov-unit\.gitignore
-> ```
+`.coverage`, `htmlcov/`, `htmlcov-unit/` y `coverage-unit.xml` **no se versionan**:
+el `.gitignore` de la raíz ignora `htmlcov*/` y `coverage*.xml`, y son regenerables
+con el comando de §7.1.
 
 ---
 

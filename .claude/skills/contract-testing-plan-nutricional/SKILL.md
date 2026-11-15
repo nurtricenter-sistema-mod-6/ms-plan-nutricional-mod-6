@@ -1,6 +1,6 @@
 ---
 name: contract-testing-plan-nutricional
-description: Convenciones de contract testing con Pact (pact-python v3) en ms-plan-nutricional — roles consumer/provider, mapa de relaciones entre microservicios, matchers, provider states con SAVEPOINT sobre PostgreSQL, plantillas de interacción y problemas conocidos en Windows. Úsala al escribir, revisar o depurar cualquier archivo de tests/contract/ o pacts/, o al crear un adaptador HTTP hacia otro microservicio.
+description: Convenciones de contract testing con Pact (pact-python v3) en ms-plan-nutricional — roles consumer/provider, mapa de relaciones entre microservicios, matchers, provider states con SAVEPOINT sobre PostgreSQL, plantillas de interacción y problemas conocidos en Windows. Úsala al escribir, revisar o depurar cualquier archivo de tests/contract/ o pacts/,.
 ---
 
 # Contract testing con Pact — ms-plan-nutricional
