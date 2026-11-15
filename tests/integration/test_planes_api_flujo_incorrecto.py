@@ -24,7 +24,7 @@ pytestmark = pytest.mark.integration
 async def _crear_plan(cliente, duracion_dias: int = 15) -> str:
     """Crea un plan válido y devuelve su id."""
     respuesta = await cliente.post("/planes", json=cuerpo_plan(str(uuid4()), duracion_dias))
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     return respuesta.json()["id"]
 
 

@@ -51,7 +51,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     # Act / Assert — 1. Crear el plan
     respuesta = await cliente.post("/planes", json=cuerpo_plan(paciente_id))
 
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     plan = respuesta.json()
     plan_id = plan["id"]
     assert plan["paciente_id"] == paciente_id
@@ -67,7 +67,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     respuesta = await cliente.post(
         f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"}
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     # Act / Assert — 4. Agregar una receta a ese tiempo de comida
     respuesta = await cliente.post(
@@ -80,7 +80,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
             "unidad": "gramos",
         },
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     # Act / Assert — 5. Releer el plan: la jerarquía completa vuelve de la base
     respuesta = await cliente.get(f"/planes/{plan_id}")
@@ -108,7 +108,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
         f"/planes/{plan_id}/recomendacion",
         json={"texto": "Aumentar la ingesta de fibra."},
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert plan["recomendacion_texto"] == "Aumentar la ingesta de fibra."
@@ -117,7 +117,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     respuesta = await cliente.patch(
         f"/planes/{plan_id}/estado", json={"nuevo_estado": "FINALIZADO"}
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert plan["estado"] == "FINALIZADO"
@@ -138,7 +138,7 @@ async def test_vaciar_un_dia_borra_sus_tiempos_de_la_base_y_conserva_el_dia(clie
     respuesta = await cliente.delete(f"/planes/{plan_id}/dias/3")
 
     # Assert
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert [d["numero_dia"] for d in plan["dias"]] == list(range(1, 16))
     assert plan["dias"][2]["tiempos_comida"] == []
@@ -204,7 +204,7 @@ async def test_crear_plan_de_treinta_dias_calcula_bien_la_fecha_fin(cliente):
     respuesta = await cliente.post("/planes", json=cuerpo)
 
     # Assert
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     plan = respuesta.json()
     assert plan["duracion_dias"] == 30
     assert plan["fecha_inicio"] == FECHA_INICIO
@@ -229,7 +229,7 @@ async def test_aislamiento_paso_1_crea_un_plan_para_un_paciente_fijo(cliente):
     )
 
     # Assert — dentro de este test el plan existe y se puede consultar
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     planes = (
         await cliente.get(f"/planes/paciente/{PACIENTE_DE_PRUEBA_DE_AISLAMIENTO}")
     ).json()

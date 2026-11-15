@@ -50,7 +50,7 @@ async def test_crear_un_plan_devuelve_sus_fechas_de_auditoria_en_la_paz(cliente,
     leido = await cliente.get(f"/planes/{creado.json()['id']}")
 
     # Assert — la respuesta del POST y la del GET llevan el mismo instante en -04:00
-    assert creado.status_code == 201
+    assert creado.status_code == 200
     for cuerpo in (creado.json(), leido.json()):
         assert cuerpo["fecha_creacion"] == CREACION_LA_PAZ
         assert cuerpo["fecha_modificacion"] == CREACION_LA_PAZ
@@ -75,7 +75,7 @@ async def test_modificar_el_plan_o_un_hijo_mueve_solo_la_fecha_de_modificacion(
     respuesta = await cliente.request(metodo, f"/planes/{plan_id}{ruta}", json=cuerpo)
 
     # Assert
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert plan["fecha_creacion"] == CREACION_LA_PAZ
     assert plan["fecha_modificacion"] == CAMBIO_LA_PAZ
@@ -91,7 +91,7 @@ async def test_vaciar_un_dia_mueve_la_fecha_de_modificacion_del_plan(cliente, re
     respuesta = await cliente.delete(f"/planes/{plan_id}/dias/3")
 
     # Assert
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
     assert (await cliente.get(f"/planes/{plan_id}")).json()["fecha_modificacion"] == CAMBIO_LA_PAZ
 
 

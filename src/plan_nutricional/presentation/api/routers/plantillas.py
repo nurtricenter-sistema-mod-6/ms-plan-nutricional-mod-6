@@ -56,7 +56,7 @@ async def _get_catalogo_repo(
 
 # ── Plantillas ─────────────────────────────────────────────────────────────────
 
-@router.post("", response_model=PlantillaResponse, status_code=201)
+@router.post("", response_model=PlantillaResponse)
 async def crear_plantilla(
     body: CrearPlantillaRequest,
     repo: PlantillaPlanRepository = Depends(_get_repo),
@@ -94,7 +94,7 @@ async def obtener_plantilla(
 
 # ── Días ───────────────────────────────────────────────────────────────────────
 
-@router.post("/{plantilla_id}/dias", status_code=204)
+@router.post("/{plantilla_id}/dias", response_model=PlantillaResponse)
 async def agregar_plantilla_dia(
     plantilla_id: UUID,
     body: AgregarPlantillaDiaRequest,
@@ -104,9 +104,11 @@ async def agregar_plantilla_dia(
     await uc.ejecutar(
         AgregarPlantillaDiaCommand(plantilla_id=plantilla_id, numero_dia=body.numero_dia)
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
-@router.delete("/{plantilla_id}/dias/{numero_dia}", status_code=204)
+@router.delete("/{plantilla_id}/dias/{numero_dia}", response_model=PlantillaResponse)
 async def eliminar_plantilla_dia(
     plantilla_id: UUID,
     numero_dia: int,
@@ -116,11 +118,13 @@ async def eliminar_plantilla_dia(
     await uc.ejecutar(
         EliminarPlantillaDiaCommand(plantilla_id=plantilla_id, numero_dia=numero_dia)
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
 # ── Tiempos de comida ──────────────────────────────────────────────────────────
 
-@router.post("/{plantilla_id}/dias/{numero_dia}/tiempos", status_code=204)
+@router.post("/{plantilla_id}/dias/{numero_dia}/tiempos", response_model=PlantillaResponse)
 async def agregar_plantilla_tiempo_comida(
     plantilla_id: UUID,
     numero_dia: int,
@@ -133,9 +137,11 @@ async def agregar_plantilla_tiempo_comida(
             plantilla_id=plantilla_id, numero_dia=numero_dia, tipo=body.tipo
         )
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
-@router.delete("/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}", status_code=204)
+@router.delete("/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}", response_model=PlantillaResponse)
 async def eliminar_plantilla_tiempo_comida(
     plantilla_id: UUID,
     numero_dia: int,
@@ -148,11 +154,13 @@ async def eliminar_plantilla_tiempo_comida(
             plantilla_id=plantilla_id, numero_dia=numero_dia, tipo=tipo
         )
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
 # ── Recetas (siempre desde catálogo) ─────────────────────────────────────────────
 
-@router.post("/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas", status_code=204)
+@router.post("/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas", response_model=PlantillaResponse)
 async def agregar_plantilla_receta(
     plantilla_id: UUID,
     numero_dia: int,
@@ -172,11 +180,12 @@ async def agregar_plantilla_receta(
             unidad=body.unidad,
         )
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
 @router.delete(
-    "/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}", status_code=204
-)
+    "/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}", response_model=PlantillaResponse)
 async def eliminar_plantilla_receta(
     plantilla_id: UUID,
     numero_dia: int,
@@ -190,3 +199,5 @@ async def eliminar_plantilla_receta(
             plantilla_id=plantilla_id, numero_dia=numero_dia, tipo=tipo, receta_id=receta_id
         )
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plantilla_to_response(await repo.obtener_por_id(plantilla_id))

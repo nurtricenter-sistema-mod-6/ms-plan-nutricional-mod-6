@@ -39,7 +39,7 @@ async def _get_repo(session: AsyncSession = Depends(get_db_session)) -> RecetaCa
     return RecetaCatalogoRepositoryImpl(session)
 
 
-@router.post("", response_model=RecetaCatalogoResponse, status_code=201)
+@router.post("", response_model=RecetaCatalogoResponse)
 async def crear_receta_catalogo(
     body: CrearRecetaCatalogoRequest,
     repo: RecetaCatalogoRepository = Depends(_get_repo),
@@ -102,7 +102,7 @@ async def actualizar_receta_catalogo(
     return receta_catalogo_to_response(await repo.obtener_por_id(receta.id) or receta)
 
 
-@router.patch("/{receta_catalogo_id}/activar", status_code=204)
+@router.patch("/{receta_catalogo_id}/activar", response_model=RecetaCatalogoResponse)
 async def activar_receta_catalogo(
     receta_catalogo_id: UUID,
     repo: RecetaCatalogoRepository = Depends(_get_repo),
@@ -111,9 +111,11 @@ async def activar_receta_catalogo(
     await uc.ejecutar(
         CambiarEstadoRecetaCatalogoCommand(receta_catalogo_id=receta_catalogo_id, activa=True)
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return receta_catalogo_to_response(await repo.obtener_por_id(receta_catalogo_id))
 
 
-@router.patch("/{receta_catalogo_id}/desactivar", status_code=204)
+@router.patch("/{receta_catalogo_id}/desactivar", response_model=RecetaCatalogoResponse)
 async def desactivar_receta_catalogo(
     receta_catalogo_id: UUID,
     repo: RecetaCatalogoRepository = Depends(_get_repo),
@@ -122,3 +124,5 @@ async def desactivar_receta_catalogo(
     await uc.ejecutar(
         CambiarEstadoRecetaCatalogoCommand(receta_catalogo_id=receta_catalogo_id, activa=False)
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return receta_catalogo_to_response(await repo.obtener_por_id(receta_catalogo_id))

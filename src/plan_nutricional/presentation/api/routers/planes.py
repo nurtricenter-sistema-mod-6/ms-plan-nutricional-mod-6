@@ -98,7 +98,7 @@ def _get_reloj() -> Reloj:
 
 # ── Planes ─────────────────────────────────────────────────────────────────────
 
-@router.post("", response_model=PlanResponse, status_code=201)
+@router.post("", response_model=PlanResponse)
 async def crear_plan(
     body: CrearPlanRequest,
     repo: PlanNutricionalRepository = Depends(_get_repo),
@@ -121,7 +121,7 @@ async def crear_plan(
     return plan_to_response(await repo.obtener_por_id(plan.id) or plan)
 
 
-@router.post("/desde-plantilla", response_model=PlanResponse, status_code=201)
+@router.post("/desde-plantilla", response_model=PlanResponse)
 async def crear_plan_desde_plantilla(
     body: CrearPlanDesdePlantillaRequest,
     repo: PlanNutricionalRepository = Depends(_get_repo),
@@ -182,7 +182,7 @@ async def obtener_plan(
     return plan_to_response(plan)
 
 
-@router.patch("/{plan_id}/recomendacion", status_code=204)
+@router.patch("/{plan_id}/recomendacion", response_model=PlanResponse)
 async def modificar_recomendacion(
     plan_id: UUID,
     body: ModificarRecomendacionRequest,
@@ -190,9 +190,11 @@ async def modificar_recomendacion(
 ):
     uc = ModificarRecomendacionUseCase(repo)
     await uc.ejecutar(ModificarRecomendacionCommand(plan_id=plan_id, texto=body.texto))
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
-@router.patch("/{plan_id}/estado", status_code=204)
+@router.patch("/{plan_id}/estado", response_model=PlanResponse)
 async def cambiar_estado_plan(
     plan_id: UUID,
     body: CambiarEstadoPlanRequest,
@@ -201,12 +203,14 @@ async def cambiar_estado_plan(
 ):
     uc = CambiarEstadoPlanUseCase(repo, reloj)
     await uc.ejecutar(CambiarEstadoPlanCommand(plan_id=plan_id, nuevo_estado=body.nuevo_estado))
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
 # ── Días ───────────────────────────────────────────────────────────────────────
 # I-P (S18, D4): el plan nace con sus días 1..N; no se agregan. DELETE vacía el día.
 
-@router.delete("/{plan_id}/dias/{numero_dia}", status_code=204)
+@router.delete("/{plan_id}/dias/{numero_dia}", response_model=PlanResponse)
 async def vaciar_dia(
     plan_id: UUID,
     numero_dia: int,
@@ -214,11 +218,13 @@ async def vaciar_dia(
 ):
     uc = VaciarDiaUseCase(repo)
     await uc.ejecutar(VaciarDiaCommand(plan_id=plan_id, numero_dia=numero_dia))
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
 # ── Tiempos de comida ──────────────────────────────────────────────────────────
 
-@router.post("/{plan_id}/dias/{numero_dia}/tiempos", status_code=204)
+@router.post("/{plan_id}/dias/{numero_dia}/tiempos", response_model=PlanResponse)
 async def agregar_tiempo_comida(
     plan_id: UUID,
     numero_dia: int,
@@ -229,9 +235,11 @@ async def agregar_tiempo_comida(
     await uc.ejecutar(
         AgregarTiempoComidaCommand(plan_id=plan_id, numero_dia=numero_dia, tipo=body.tipo)
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
-@router.delete("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}", status_code=204)
+@router.delete("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}", response_model=PlanResponse)
 async def eliminar_tiempo_comida(
     plan_id: UUID,
     numero_dia: int,
@@ -242,11 +250,13 @@ async def eliminar_tiempo_comida(
     await uc.ejecutar(
         EliminarTiempoComidaCommand(plan_id=plan_id, numero_dia=numero_dia, tipo=tipo)
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
 # ── Recetas ────────────────────────────────────────────────────────────────────
 
-@router.post("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas", status_code=204)
+@router.post("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas", response_model=PlanResponse)
 async def agregar_receta(
     plan_id: UUID,
     numero_dia: int,
@@ -267,9 +277,11 @@ async def agregar_receta(
             unidad=body.unidad,
         )
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
-@router.delete("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}", status_code=204)
+@router.delete("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}", response_model=PlanResponse)
 async def eliminar_receta(
     plan_id: UUID,
     numero_dia: int,
@@ -283,11 +295,12 @@ async def eliminar_receta(
             plan_id=plan_id, numero_dia=numero_dia, tipo=tipo, receta_id=receta_id
         )
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
 @router.post(
-    "/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/desde-catalogo", status_code=204
-)
+    "/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/desde-catalogo", response_model=PlanResponse)
 async def agregar_receta_desde_catalogo(
     plan_id: UUID,
     numero_dia: int,
@@ -307,3 +320,5 @@ async def agregar_receta_desde_catalogo(
             unidad=body.unidad,
         )
     )
+    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    return plan_to_response(await repo.obtener_por_id(plan_id))

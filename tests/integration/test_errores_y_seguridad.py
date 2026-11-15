@@ -43,7 +43,7 @@ async def _crear_plan(cliente, paciente_id: str | None = None) -> tuple[str, str
     """Crea (como admin) un plan de 15 días; devuelve (plan_id, paciente_id)."""
     paciente_id = paciente_id or str(uuid4())
     respuesta = await cliente.post("/planes", json=cuerpo_plan(paciente_id))
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     return respuesta.json()["id"], paciente_id
 
 
@@ -244,7 +244,7 @@ async def test_un_error_de_validacion_devuelve_400_y_nunca_422(cliente):
 async def test_crear_una_receta_de_catalogo_con_un_nombre_ya_usado_devuelve_409(cliente):
     # Arrange
     nombre = f"Receta {uuid4()}"
-    assert (await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre))).status_code == 201
+    assert (await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre))).status_code == 200
 
     # Act
     respuesta = await cliente.post("/catalogo-recetas", json=_cuerpo_receta_catalogo(nombre))
@@ -291,7 +291,7 @@ async def test_actualizar_una_receta_de_catalogo_conservando_su_nombre_devuelve_
 async def test_crear_una_plantilla_con_un_nombre_ya_usado_devuelve_409(cliente):
     # Arrange
     cuerpo = {"nombre": f"Plantilla {uuid4()}", "descripcion": "Base", "duracion_dias": 15}
-    assert (await cliente.post("/plantillas", json=cuerpo)).status_code == 201
+    assert (await cliente.post("/plantillas", json=cuerpo)).status_code == 200
 
     # Act
     respuesta = await cliente.post("/plantillas", json=cuerpo)
