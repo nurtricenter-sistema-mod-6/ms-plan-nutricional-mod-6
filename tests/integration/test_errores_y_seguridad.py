@@ -344,7 +344,11 @@ async def test_con_la_base_inalcanzable_un_endpoint_y_el_health_devuelven_503(cl
 
     # Assert
     _assert_cuerpo_de_error(respuesta, 503, "SERVICIO_NO_DISPONIBLE")
-    _assert_cuerpo_de_error(salud, 503, "SERVICIO_NO_DISPONIBLE")
+    assert salud.status_code == 503
+    assert salud.json() == {
+        "estado": "NO_DISPONIBLE",
+        "componentes": [{"nombre": "baseDeDatos", "estado": "NO_DISPONIBLE"}],
+    }
 
 
 async def _health_con_broker(cliente, url_broker: str):
@@ -364,9 +368,12 @@ async def test_el_health_con_base_y_sin_broker_configurado_devuelve_200(cliente)
     # Act
     respuesta = await _health_con_broker(cliente, url_broker)
 
-    # Assert — Consul llama sin token
+    # Assert — Consul llama sin token; H2: cuerpo común {estado, componentes}
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"status": "ok", "servicio": "ms-plan-nutricional"}
+    assert respuesta.json() == {
+        "estado": "DISPONIBLE",
+        "componentes": [{"nombre": "baseDeDatos", "estado": "DISPONIBLE"}],
+    }
 
 
 async def test_el_health_con_el_broker_configurado_e_inalcanzable_devuelve_503(cliente):
@@ -376,8 +383,15 @@ async def test_el_health_con_el_broker_configurado_e_inalcanzable_devuelve_503(c
     # Act
     respuesta = await _health_con_broker(cliente, url_broker)
 
-    # Assert
-    _assert_cuerpo_de_error(respuesta, 503, "SERVICIO_NO_DISPONIBLE")
+    # Assert — dice cuál componente falla, sin descripciones
+    assert respuesta.status_code == 503
+    assert respuesta.json() == {
+        "estado": "NO_DISPONIBLE",
+        "componentes": [
+            {"nombre": "baseDeDatos", "estado": "DISPONIBLE"},
+            {"nombre": "broker", "estado": "NO_DISPONIBLE"},
+        ],
+    }
 
 
 async def test_una_excepcion_no_controlada_devuelve_500_con_mensaje_fijo_y_sin_detalles():
