@@ -150,7 +150,7 @@ async def test_cada_excepcion_de_dominio_se_traduce_al_status_y_codigo_esperados
     manejador = app_con_manejadores.exception_handlers[type(excepcion)]
 
     # Act — los manejadores de dominio no usan el `request`, por eso se pasa None
-    respuesta = await manejador(None, excepcion)
+    respuesta = await manejador(_request(), excepcion)
 
     # Assert — cuerpo común del sistema, sin campos extra; el texto de un ValueError no
     # viaja al cliente (D2.1)
@@ -178,7 +178,7 @@ async def test_el_mensaje_de_la_respuesta_reproduce_el_mensaje_del_dominio(
     manejador = app_con_manejadores.exception_handlers[PlanNoEncontradoError]
 
     # Act
-    respuesta = await manejador(None, excepcion)
+    respuesta = await manejador(_request(), excepcion)
 
     # Assert
     cuerpo = json.loads(respuesta.body)
@@ -339,6 +339,28 @@ async def test_un_value_error_de_un_value_object_responde_400_valor_invalido_sin
     # Assert
     assert status == 400
     assert cuerpo == {"codigo": "VALOR_INVALIDO", "mensaje": "Un valor de la solicitud no es válido."}
+
+
+@pytest.mark.parametrize(
+    "excepcion",
+    [
+        RequestValidationError([{"loc": ("body", "paciente_id"), "msg": "Field required", "type": "missing"}]),
+        ValueError("La dirección no puede estar vacía."),
+    ],
+    ids=["validacion", "valor_invalido"],
+)
+async def test_un_error_de_la_solicitud_deja_su_detalle_en_el_log_y_no_en_la_respuesta(excepcion, caplog):
+    # Arrange
+    caplog.set_level("INFO")
+
+    # Act
+    await _responder(excepcion)
+
+    # Assert — D2.1: el detalle no viaja al cliente, pero queda para diagnosticar
+    registros = [r for r in caplog.records if r.name.endswith("exception_handlers")]
+    assert len(registros) == 1
+    assert registros[0].levelname == "INFO"
+    assert "/planes" in registros[0].getMessage()
 
 
 @pytest.mark.parametrize(
