@@ -5,8 +5,8 @@ Lo que aquí se verifica es lo que ninguna de ellas puede ver:
 
 1. Que `presentation/api/exception_handlers.py` traduce cada excepción de dominio
    al **status HTTP y al `codigo`** del cuerpo común `{codigo, mensaje}` (S19):
-   regla de negocio o entrada inválida 400 (nunca 422), conflicto 409, recurso
-   inexistente 404.
+   regla de negocio, entrada inválida o recurso inexistente 400 (nunca 422; D2: el
+   404 queda solo para un path que no existe) y conflicto 409.
 2. Que tras un error **no queda nada escrito** en la base — es decir, que el
    `rollback` de `get_db_session` funciona de verdad. Es el equivalente
    integrado del `plan_repo_mock.guardar.assert_not_awaited()` de las unitarias.
@@ -29,10 +29,10 @@ async def _crear_plan(cliente, duracion_dias: int = 15) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 404 — recursos que no existen
+# 400 — recursos que no existen (D2)
 # ---------------------------------------------------------------------------
 
-async def test_obtener_plan_inexistente_devuelve_404_con_codigo(cliente):
+async def test_obtener_plan_inexistente_devuelve_400_con_codigo(cliente):
     # Arrange
     plan_id = uuid4()
 
@@ -40,12 +40,12 @@ async def test_obtener_plan_inexistente_devuelve_404_con_codigo(cliente):
     respuesta = await cliente.get(f"/planes/{plan_id}")
 
     # Assert
-    assert respuesta.status_code == 404
+    assert respuesta.status_code == 400
     assert respuesta.json()["codigo"] == "PLAN_NO_ENCONTRADO"
     assert str(plan_id) in respuesta.json()["mensaje"]
 
 
-async def test_agregar_tiempo_comida_a_plan_inexistente_devuelve_404(cliente):
+async def test_agregar_tiempo_comida_a_plan_inexistente_devuelve_400(cliente):
     # Arrange
     plan_id = uuid4()
 
@@ -53,7 +53,7 @@ async def test_agregar_tiempo_comida_a_plan_inexistente_devuelve_404(cliente):
     respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"})
 
     # Assert
-    assert respuesta.status_code == 404
+    assert respuesta.status_code == 400
     assert respuesta.json()["codigo"] == "PLAN_NO_ENCONTRADO"
 
 
@@ -241,7 +241,8 @@ async def test_crear_plan_sin_paciente_id_devuelve_400_de_validacion(cliente):
     # Assert
     assert respuesta.status_code == 400
     assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
-    assert "paciente_id" in respuesta.json()["mensaje"]
+    # D2.1: el campo en camelCase y sin el texto de Pydantic
+    assert respuesta.json()["mensaje"] == "El campo 'pacienteId' no tiene un valor válido."
 
 
 async def test_agregar_tiempo_comida_de_tipo_inexistente_devuelve_400(cliente):

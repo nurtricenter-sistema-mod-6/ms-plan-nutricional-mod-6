@@ -11,7 +11,11 @@ import httpx
 
 
 class PlanNoEncontrado(Exception):
-    """ms-plan-nutricional respondió 404 para el plan pedido."""
+    """ms-plan-nutricional respondió 400 `PLAN_NO_ENCONTRADO` (D2: el 404 es solo para un path)."""
+
+
+def _no_encontrado(respuesta: httpx.Response) -> bool:
+    return respuesta.status_code == 400 and respuesta.json().get("codigo") == "PLAN_NO_ENCONTRADO"
 
 
 class ClientePlanes:
@@ -23,7 +27,7 @@ class ClientePlanes:
     async def obtener_plan(self, plan_id: UUID) -> dict:
         async with httpx.AsyncClient(base_url=self._base_url) as client:
             respuesta = await client.get(f"/planes/{plan_id}", headers=self._cabeceras)
-        if respuesta.status_code == 404:
+        if _no_encontrado(respuesta):
             raise PlanNoEncontrado(str(plan_id))
         respuesta.raise_for_status()
         return respuesta.json()

@@ -145,7 +145,7 @@ async def test_obtener_plan_inexistente_lanza_plan_no_encontrado(pact):
         .with_request("GET", f"/planes/{PLAN_INEXISTENTE_ID}")
         .with_header("Accept", "application/json")
         .with_header("Authorization", AUTORIZACION)
-        .will_respond_with(404)
+        .will_respond_with(400)
         # S19: todo error responde {codigo, mensaje}.
         .with_body(
             {

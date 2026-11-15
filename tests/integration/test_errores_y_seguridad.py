@@ -84,11 +84,21 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
     tiempos = f"/planes/{plan_id}/dias/1/tiempos"
     recetas = f"{tiempos}/DESAYUNO/recetas"
     return [
-        ("GET", "/planes/no-es-uuid", {}, 400, "SOLICITUD_INVALIDA"),
-        ("GET", "/planes/paciente/123", {}, 400, "SOLICITUD_INVALIDA"),
-        ("GET", "/catalogo-recetas/no-es-uuid", {}, 400, "SOLICITUD_INVALIDA"),
-        ("GET", f"/catalogo-recetas/{uuid4()}", {}, 404, "RECETA_CATALOGO_NO_ENCONTRADA"),
-        ("GET", f"/plantillas/{uuid4()}", {}, 404, "PLANTILLA_NO_ENCONTRADA"),
+        ("GET", "/planes/no-es-uuid", {}, 400, "ID_INVALIDO"),
+        ("GET", "/planes/paciente/123", {}, 400, "ID_INVALIDO"),
+        ("GET", "/catalogo-recetas/no-es-uuid", {}, 400, "ID_INVALIDO"),
+        ("PATCH", "/planes/no-es-uuid/estado", {"json": {"nuevo_estado": "ACTIVO"}},
+         400, "ID_INVALIDO"),
+        # D2: un id bien formado que no existe es 400 con el código de su entidad.
+        ("GET", f"/catalogo-recetas/{uuid4()}", {}, 400, "RECETA_CATALOGO_NO_ENCONTRADA"),
+        ("GET", f"/plantillas/{uuid4()}", {}, 400, "PLANTILLA_NO_ENCONTRADA"),
+        (
+            "POST",
+            "/planes",
+            {"content": b"paciente", "headers": {"Content-Type": "text/plain"}},
+            415,
+            "TIPO_DE_CONTENIDO_NO_SOPORTADO",
+        ),
         ("POST", "/planes", {}, 400, "SOLICITUD_INVALIDA"),
         (
             "POST",
@@ -135,7 +145,7 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
             "/planes",
             {"json": {**cuerpo_plan(str(uuid4())), "recomendacion_texto": "a\u0000b"}},
             400,
-            "SOLICITUD_INVALIDA",
+            "DATO_FUERA_DE_RANGO",
         ),
         ("POST", f"/planes/{plan_id}/dias/abc/tiempos", {"json": {"tipo": "CENA"}},
          400, "SOLICITUD_INVALIDA"),
@@ -203,7 +213,7 @@ async def test_un_valor_que_la_base_rechaza_devuelve_400_y_no_un_201_falso(clien
     respuesta = await cliente.post("/planes", json=cuerpo)
 
     # Assert
-    _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
+    _assert_cuerpo_de_error(respuesta, 400, "DATO_FUERA_DE_RANGO")
     assert (await cliente.get(f"/planes/paciente/{paciente_id}")).json() == []
 
 
@@ -217,7 +227,7 @@ async def test_un_valor_rechazado_por_la_base_en_una_modificacion_no_devuelve_un
     respuesta = await cliente.patch(f"/planes/{plan_id}/recomendacion", json={"texto": "a\u0000b"})
 
     # Assert
-    _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
+    _assert_cuerpo_de_error(respuesta, 400, "DATO_FUERA_DE_RANGO")
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
     assert plan["recomendacion_texto"] == cuerpo_plan("x")["recomendacion_texto"]
 
@@ -228,7 +238,7 @@ async def test_un_error_de_validacion_devuelve_400_y_nunca_422(cliente):
 
     # Assert
     _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
-    assert "paciente_id" in respuesta.json()["mensaje"]
+    assert "pacienteId" in respuesta.json()["mensaje"]
 
 
 async def test_crear_una_receta_de_catalogo_con_un_nombre_ya_usado_devuelve_409(cliente):
@@ -290,12 +300,25 @@ async def test_crear_una_plantilla_con_un_nombre_ya_usado_devuelve_409(cliente):
     _assert_cuerpo_de_error(respuesta, 409, "PLANTILLA_DUPLICADA")
 
 
-async def test_un_plan_inexistente_devuelve_404_con_cuerpo_codigo_y_mensaje(cliente):
-    # Act
+async def test_un_plan_inexistente_devuelve_400_con_cuerpo_codigo_y_mensaje(cliente):
+    # Act — D2: un id bien formado que no existe es 400; el 404 es solo para un path
     respuesta = await cliente.get(f"/planes/{uuid4()}")
 
     # Assert
-    _assert_cuerpo_de_error(respuesta, 404, "PLAN_NO_ENCONTRADO")
+    _assert_cuerpo_de_error(respuesta, 400, "PLAN_NO_ENCONTRADO")
+
+
+async def test_un_cuerpo_mayor_que_el_maximo_devuelve_413_sin_llegar_al_endpoint(cliente):
+    # Arrange — un megabyte y un poco más
+    cuerpo = b"{" + b" " * (1024 * 1024) + b"}"
+
+    # Act
+    respuesta = await cliente.post(
+        "/planes", content=cuerpo, headers={"Content-Type": "application/json"}
+    )
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 413, "SOLICITUD_DEMASIADO_GRANDE")
 
 
 # ---------------------------------------------------------------------------
@@ -472,7 +495,7 @@ async def test_un_paciente_sin_claim_paciente_id_devuelve_403(cliente):
     _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
 
 
-async def test_un_paciente_sin_claim_sobre_un_plan_inexistente_devuelve_403_antes_que_404(
+async def test_un_paciente_sin_claim_sobre_un_plan_inexistente_devuelve_403_antes_que_400(
     cliente,
 ):
     # Act — sin claim no puede probar pertenencia de nada: no se revela si el plan existe
@@ -506,12 +529,12 @@ async def test_un_paciente_que_pide_los_planes_de_otro_paciente_devuelve_403(cli
     _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
 
 
-async def test_un_paciente_sobre_un_plan_inexistente_devuelve_404(cliente):
-    # Act
+async def test_un_paciente_sobre_un_plan_inexistente_devuelve_400(cliente):
+    # Act — primero se carga (400) y después se comprueba la pertenencia
     respuesta = await cliente.get(f"/planes/{uuid4()}", headers=_token_paciente(str(uuid4())))
 
     # Assert
-    _assert_cuerpo_de_error(respuesta, 404, "PLAN_NO_ENCONTRADO")
+    _assert_cuerpo_de_error(respuesta, 400, "PLAN_NO_ENCONTRADO")
 
 
 async def test_un_paciente_lee_su_propio_plan_y_su_listado(cliente):

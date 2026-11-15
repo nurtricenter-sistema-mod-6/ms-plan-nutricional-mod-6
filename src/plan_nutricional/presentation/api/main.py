@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI
 
 from plan_nutricional.infrastructure.config import settings
 from plan_nutricional.presentation.api.exception_handlers import register_exception_handlers
+from plan_nutricional.presentation.api.limites import LimitesDeSolicitud
 from plan_nutricional.presentation.api.security import proteger
 
 logging.basicConfig(level=settings.log_level)
@@ -63,6 +64,8 @@ app = FastAPI(
 )
 
 register_exception_handlers(app)
+# 413 y 415 antes de llegar al endpoint (S27, D2.1).
+app.add_middleware(LimitesDeSolicitud, max_bytes=settings.max_tamano_solicitud_bytes)
 
 # ── Routers ────────────────────────────────────────────────────────────────────
 

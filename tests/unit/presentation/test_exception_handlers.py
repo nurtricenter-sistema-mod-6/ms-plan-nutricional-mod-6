@@ -3,7 +3,8 @@
 `register_exception_handlers(app)` instala el pipeline de errores: cada excepción
 del dominio se convierte en un `JSONResponse` con el cuerpo común del sistema
 `{"codigo": "...", "mensaje": "..."}` (REGLAS D2/S19). Una regla de negocio o una
-entrada inválida es 400 (nunca 422), un conflicto 409 y un recurso inexistente 404.
+entrada inválida es 400 (nunca 422), un recurso inexistente también 400 (D2) y un
+conflicto 409.
 
 **Por qué es una prueba unitaria y no de integración.** Los manejadores no usan el
 `request` para un error de dominio; Starlette los deja accesibles en
@@ -64,30 +65,30 @@ from plan_nutricional.presentation.api.main import app
 # Tabla de traducción: (excepción ya construida, status HTTP, `codigo`).
 # Es el contrato público del microservicio frente a sus clientes.
 CASOS = [
-    # 404 — el recurso no existe
-    (PlanNoEncontradoError(uuid4()), 404, "PLAN_NO_ENCONTRADO"),
-    (DiaNoEncontradoError(3), 404, "DIA_NO_ENCONTRADO"),
+    # 400 — el recurso no existe (D2: el 404 queda solo para un path que no existe)
+    (PlanNoEncontradoError(uuid4()), 400, "PLAN_NO_ENCONTRADO"),
+    (DiaNoEncontradoError(3), 400, "DIA_NO_ENCONTRADO"),
     (
         TiempoComidaNoEncontradoError(TipoTiempoComida.DESAYUNO),
-        404,
+        400,
         "TIEMPO_COMIDA_NO_ENCONTRADO",
     ),
-    (RecetaNoEncontradaError(uuid4()), 404, "RECETA_NO_ENCONTRADA"),
+    (RecetaNoEncontradaError(uuid4()), 400, "RECETA_NO_ENCONTRADA"),
     (
         RecetaCatalogoNoEncontradaError(uuid4()),
-        404,
+        400,
         "RECETA_CATALOGO_NO_ENCONTRADA",
     ),
-    (PlantillaNoEncontradaError(uuid4()), 404, "PLANTILLA_NO_ENCONTRADA"),
-    (PlantillaDiaNoEncontradoError(2), 404, "PLANTILLA_DIA_NO_ENCONTRADO"),
+    (PlantillaNoEncontradaError(uuid4()), 400, "PLANTILLA_NO_ENCONTRADA"),
+    (PlantillaDiaNoEncontradoError(2), 400, "PLANTILLA_DIA_NO_ENCONTRADO"),
     (
         PlantillaTiempoComidaNoEncontradoError(TipoTiempoComida.CENA),
-        404,
+        400,
         "PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO",
     ),
     (
         PlantillaRecetaNoEncontradaError(uuid4()),
-        404,
+        400,
         "PLANTILLA_RECETA_NO_ENCONTRADA",
     ),
     # 409 — conflicto con el estado actual del recurso o con los datos existentes
@@ -151,10 +152,16 @@ async def test_cada_excepcion_de_dominio_se_traduce_al_status_y_codigo_esperados
     # Act — los manejadores de dominio no usan el `request`, por eso se pasa None
     respuesta = await manejador(None, excepcion)
 
-    # Assert — cuerpo común del sistema, sin campos extra
+    # Assert — cuerpo común del sistema, sin campos extra; el texto de un ValueError no
+    # viaja al cliente (D2.1)
     cuerpo = json.loads(respuesta.body)
+    mensaje_esperado = (
+        "Un valor de la solicitud no es válido."
+        if type(excepcion) is ValueError
+        else str(excepcion)
+    )
     assert respuesta.status_code == status_esperado
-    assert cuerpo == {"codigo": codigo_esperado, "mensaje": str(excepcion)}
+    assert cuerpo == {"codigo": codigo_esperado, "mensaje": mensaje_esperado}
 
 
 def test_ninguna_excepcion_de_dominio_se_traduce_a_422():
@@ -285,29 +292,60 @@ async def test_la_validacion_de_la_peticion_responde_400_y_nunca_422():
     # Act
     status, cuerpo, _ = await _responder(excepcion)
 
+    # Assert — D2.1: el campo en camelCase y sin el texto de Pydantic
+    assert status == 400
+    assert cuerpo == {
+        "codigo": "SOLICITUD_INVALIDA",
+        "mensaje": "El campo 'pacienteId' no tiene un valor válido.",
+    }
+
+
+async def test_la_validacion_sin_campo_usa_el_mensaje_general_de_solicitud_invalida():
+    # Arrange — p. ej. un cuerpo que no es JSON
+    excepcion = RequestValidationError(
+        [{"loc": ("body", 1), "msg": "JSON decode error", "type": "json_invalid"}]
+    )
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
     # Assert
     assert status == 400
-    assert cuerpo["codigo"] == "SOLICITUD_INVALIDA"
-    assert "paciente_id" in cuerpo["mensaje"]
-    assert set(cuerpo) == {"codigo", "mensaje"}
+    assert cuerpo == {"codigo": "SOLICITUD_INVALIDA", "mensaje": "La solicitud no es válida."}
 
 
-async def test_un_value_error_de_un_value_object_responde_400():
+@pytest.mark.parametrize("origen", ["path", "query"])
+async def test_un_id_mal_formado_en_la_ruta_o_la_query_responde_400_id_invalido(origen):
+    # Arrange
+    excepcion = RequestValidationError(
+        [{"loc": (origen, "plan_id"), "msg": "Input should be a valid UUID", "type": "uuid_parsing"}]
+    )
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 400
+    assert cuerpo == {
+        "codigo": "ID_INVALIDO",
+        "mensaje": "El identificador 'planId' no tiene un formato válido.",
+    }
+
+
+async def test_un_value_error_de_un_value_object_responde_400_valor_invalido_sin_su_texto():
     # Act
     status, cuerpo, _ = await _responder(ValueError("La recomendación nutricional no puede estar vacía."))
 
     # Assert
     assert status == 400
-    assert cuerpo == {
-        "codigo": "VALOR_INVALIDO",
-        "mensaje": "La recomendación nutricional no puede estar vacía.",
-    }
+    assert cuerpo == {"codigo": "VALOR_INVALIDO", "mensaje": "Un valor de la solicitud no es válido."}
 
 
 @pytest.mark.parametrize(
     ("status", "codigo"),
     [(404, "RECURSO_NO_ENCONTRADO"), (405, "METODO_NO_PERMITIDO"), (401, "NO_AUTENTICADO"),
-     (403, "ACCESO_DENEGADO")],
+     (403, "ACCESO_DENEGADO"), (413, "SOLICITUD_DEMASIADO_GRANDE"),
+     (415, "TIPO_DE_CONTENIDO_NO_SOPORTADO")],
 )
 async def test_un_http_exception_sin_codigo_usa_el_codigo_de_su_status(status, codigo):
     # Arrange — así llegan la ruta inexistente (404) y el método no permitido (405)
@@ -352,7 +390,7 @@ async def test_una_violacion_de_integridad_responde_409_conflicto_de_datos():
     assert "duplicate key" not in cuerpo["mensaje"]
 
 
-async def test_un_dato_que_la_base_rechaza_responde_400_solicitud_invalida():
+async def test_un_dato_que_la_base_rechaza_responde_400_dato_fuera_de_rango():
     # Arrange — p. ej. un texto más largo que la columna o con un carácter NUL
     excepcion = DataError("INSERT ...", {}, Exception("value too long for type character varying(200)"))
 
@@ -361,8 +399,60 @@ async def test_un_dato_que_la_base_rechaza_responde_400_solicitud_invalida():
 
     # Assert
     assert status == 400
-    assert cuerpo["codigo"] == "SOLICITUD_INVALIDA"
-    assert "character varying" not in cuerpo["mensaje"]
+    assert cuerpo == {
+        "codigo": "DATO_FUERA_DE_RANGO",
+        "mensaje": "Un valor de la solicitud excede la longitud o el rango permitido.",
+    }
+
+
+@pytest.mark.parametrize(
+    ("excepcion", "status_esperado", "cuerpo_esperado"),
+    [
+        (
+            RuntimeError("bug"),
+            500,
+            {"codigo": "ERROR_INTERNO",
+             "mensaje": "Ocurrió un error interno. Intente nuevamente o contacte al administrador."},
+        ),
+        (
+            OSError("red inalcanzable"),
+            503,
+            {"codigo": "SERVICIO_NO_DISPONIBLE",
+             "mensaje": "El servicio no está disponible en este momento. Intente nuevamente en unos segundos."},
+        ),
+        (
+            IntegrityError("INSERT ...", {}, Exception("duplicate key value")),
+            409,
+            {"codigo": "CONFLICTO_DE_DATOS", "mensaje": "La operación entra en conflicto con datos existentes."},
+        ),
+        (
+            StarletteHTTPException(status_code=401),
+            401,
+            {"codigo": "NO_AUTENTICADO", "mensaje": "Se requiere un token válido emitido por el API Gateway."},
+        ),
+        (
+            StarletteHTTPException(status_code=413),
+            413,
+            {"codigo": "SOLICITUD_DEMASIADO_GRANDE", "mensaje": "La solicitud supera el tamaño máximo permitido."},
+        ),
+        (
+            StarletteHTTPException(status_code=415),
+            415,
+            {"codigo": "TIPO_DE_CONTENIDO_NO_SOPORTADO",
+             "mensaje": "El tipo de contenido de la solicitud no está soportado."},
+        ),
+    ],
+    ids=["500", "503", "409", "401", "413", "415"],
+)
+async def test_los_errores_genericos_usan_el_codigo_y_mensaje_del_catalogo_comun(
+    excepcion, status_esperado, cuerpo_esperado
+):
+    # Act — REGLAS-MINIMAS §2.2 (D2.1): idénticos en todos los servicios
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == status_esperado
+    assert cuerpo == cuerpo_esperado
 
 
 @pytest.mark.parametrize(
@@ -401,8 +491,8 @@ class _ErrorDelDriver(Exception):
 @pytest.mark.parametrize(
     ("sqlstate", "status_esperado", "codigo_esperado"),
     [
-        ("22001", 400, "SOLICITUD_INVALIDA"),  # valor demasiado largo para la columna
-        ("22P05", 400, "SOLICITUD_INVALIDA"),  # carácter no traducible (NUL)
+        ("22001", 400, "DATO_FUERA_DE_RANGO"),  # valor demasiado largo para la columna
+        ("22P05", 400, "DATO_FUERA_DE_RANGO"),  # carácter no traducible (NUL)
         ("23505", 409, "CONFLICTO_DE_DATOS"),  # clave única duplicada
         ("08006", 503, "SERVICIO_NO_DISPONIBLE"),  # conexión perdida
         ("57P01", 503, "SERVICIO_NO_DISPONIBLE"),  # el servidor se está apagando
