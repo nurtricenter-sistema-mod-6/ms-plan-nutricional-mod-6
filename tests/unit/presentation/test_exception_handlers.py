@@ -32,7 +32,6 @@ from plan_nutricional.domain.exceptions import (
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
     FechaInicioFueraDeRangoError,
-    PacienteNoEncontradoError,
     PacienteRequeridoError,
     PlanNoEncontradoError,
     PlanNoModificableError,
@@ -67,7 +66,6 @@ from plan_nutricional.presentation.api.main import app
 CASOS = [
     # 404 — el recurso no existe
     (PlanNoEncontradoError(uuid4()), 404, "PLAN_NO_ENCONTRADO"),
-    (PacienteNoEncontradoError(uuid4()), 404, "PACIENTE_NO_ENCONTRADO"),
     (DiaNoEncontradoError(3), 404, "DIA_NO_ENCONTRADO"),
     (
         TiempoComidaNoEncontradoError(TipoTiempoComida.DESAYUNO),

@@ -90,15 +90,6 @@ class PlanNoEncontradoError(PlanNutricionalDomainError):
         super().__init__(f"No se encontró un plan nutricional con id '{id}'.")
 
 
-class PacienteNoEncontradoError(PlanNutricionalDomainError):
-    """El BC de Pacientes no reconoce al paciente (respuesta 404 de ms-pacientes)."""
-
-    codigo = "PACIENTE_NO_ENCONTRADO"
-
-    def __init__(self, paciente_id: UUID):
-        super().__init__(f"No se encontró un paciente con id '{paciente_id}' en ms-pacientes.")
-
-
 class FechaInicioFueraDeRangoError(PlanNutricionalDomainError):
     codigo = "FECHA_INICIO_FUERA_DE_RANGO"
 

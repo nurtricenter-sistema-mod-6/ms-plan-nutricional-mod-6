@@ -34,11 +34,9 @@ app-paciente ────────────▶ ms-plan-nutricional     pac
   (ClientePlanes)            GET /planes/{id}               ✅ verificado aquí
                              GET /planes/paciente/{id}
                              GET /planes/{id} → 404
-
-ms-plan-nutricional ─────▶ ms-pacientes            pacts/ms-plan-nutricional-ms-pacientes.json
-  (PacienteGatewayHttp)      GET /pacientes/{id}            ⏳ lo verifica el equipo de ms-pacientes
-                             GET /pacientes/{id} → 404
 ```
+
+ms-plan-nutricional no tiene pacts de consumidor hacia otros servicios. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
 
 ## 3. Plantilla — test consumer
 

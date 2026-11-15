@@ -35,7 +35,6 @@ MENSAJE_CONFLICTO_DE_DATOS = "La operación entra en conflicto con los datos exi
 # Única tabla de errores de dominio: `codigo` → status HTTP. Lo que no figura aquí es 400.
 STATUS_POR_CODIGO: dict[str, int] = {
     "PLAN_NO_ENCONTRADO": 404,
-    "PACIENTE_NO_ENCONTRADO": 404,
     "DIA_NO_ENCONTRADO": 404,
     "TIEMPO_COMIDA_NO_ENCONTRADO": 404,
     "RECETA_NO_ENCONTRADA": 404,

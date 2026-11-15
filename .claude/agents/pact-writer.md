@@ -1,6 +1,6 @@
 ---
 name: pact-writer
-description: Escribe, amplía y depura pruebas de contrato con Pact (pact-python v3) para ms-plan-nutricional, tanto del lado consumer (genera pacts/) como del lado provider (verifica contra la API real y PostgreSQL con rollback). Úsalo cuando se añada o cambie un endpoint que otro servicio consume, cuando cambie un adaptador HTTP hacia otro microservicio (p. ej. PacienteGatewayHttp), o cuando falle algo en tests/contract/.
+description: Escribe, amplía y depura pruebas de contrato con Pact (pact-python v3) para ms-plan-nutricional, tanto del lado consumer (genera pacts/) como del lado provider (verifica contra la API real y PostgreSQL con rollback). Úsalo cuando se añada o cambie un endpoint que otro servicio consume, cuando cambie un adaptador HTTP hacia otro microservicio, o cuando falle algo en tests/contract/.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 ---
@@ -27,7 +27,6 @@ Relaciones actuales:
 
 ```
 app-paciente        ──▶ ms-plan-nutricional   (consumer simulado; lo verificamos aquí)
-ms-plan-nutricional ──▶ ms-pacientes          (somos consumer; lo verifica el otro equipo)
 ```
 
 Un contrato **no** prueba reglas de negocio ni el flujo completo. Prueba que la
@@ -45,7 +44,7 @@ que quieres comprobar es un 409 por día duplicado, eso es integración, no cont
    `match.each_like`, `match.date(..., "%Y-%m-%d")`). Nunca exijas un id o una fecha
    literales. Los `Decimal` de la API salen como **cadena**: usa `match.regex` con
    `^\d+(\.\d+)?$`.
-4. **El consumer usa el cliente real** (`ClientePlanes`, `PacienteGatewayHttp`). Nada
+4. **El consumer usa el cliente real** (`ClientePlanes`). Nada
    de `httpx.` directo en el test, ni `AsyncMock`, `MagicMock` o `monkeypatch`.
 5. **Usa `mock_server(pact)`** de `tests/contract/conftest.py`, nunca `pact.serve()`
    directamente. En Windows, `serve()` a veces informa de un falso "Missing request".
@@ -103,4 +102,4 @@ Reporta siempre, en este orden:
 3. Resultado de la prueba negativa.
 4. Conteo de la base antes y después.
 5. Resultado del guardián y de la suite completa.
-6. Contratos pendientes de verificar por otros equipos (p. ej. `ms-pacientes`).
+6. Contratos pendientes de verificar por otros equipos, si los hay.

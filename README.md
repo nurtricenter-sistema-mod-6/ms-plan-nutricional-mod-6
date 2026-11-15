@@ -391,7 +391,7 @@ con implementaciones mock para desarrollo:
 
 | Dato | Origen | Interfaz | Mock actual |
 |---|---|---|---|
-| Datos del paciente (nombre, código) | **ms-pacientes** (BC1) | `PacienteGateway` | `PacienteGatewayMock` · adaptador real `PacienteGatewayHttp` con contrato Pact |
+| Datos del paciente (nombre, código) | **ms-pacientes** (BC1) | `PacienteGateway` | `PacienteGatewayMock`; sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
 | Confirmación de contrato activo | **ms-contratos** (BC4) | referenciado por ID (UUID) | campo `paciente_id` en `PlanNutricional` |
 
 Cuando los microservicios externos estén disponibles, basta reemplazar los mocks por implementaciones HTTP
@@ -520,7 +520,7 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 | Capa unitaria (sin I/O) | 388 tests — dominio, casos de uso con **mocks** de los repositorios (`AsyncMock(spec=...)`), mappers, pipeline de errores, seguridad, consumidor (M2/M3), auditoría, reloj y mapeo ORM |
 | Integración (API + BD) | 66 tests — `httpx.AsyncClient` contra la app FastAPI real y PostgreSQL, **sin mocks**: flujos de planes, errores y seguridad, auditoría e inbox del consumidor |
 | Entorno de pruebas | 13 tests que validan las reglas del propio entorno de integración (ver `tests/README.md` §9) |
-| Contratos (Pact) | 5 interacciones consumer en 2 relaciones · 1 verificación de provider · 12 tests del guardián |
+| Contratos (Pact) | 3 interacciones consumer en 1 relación · 1 verificación de provider · 12 tests del guardián |
 | **Cobertura de la capa unitaria** | **81 %** de todo el microservicio, sin base de datos (medición de P6) |
 | Cobertura de la suite completa | 89 %, con PostgreSQL levantado |
 
@@ -577,7 +577,6 @@ testing con `pact-python` v3, en los dos roles:
 | Relación | Rol de este servicio | Interacciones | Estado |
 |---|---|---|---|
 | `app-paciente` → `ms-plan-nutricional` | **Provider** | `GET /planes/{id}` (200 y 404), `GET /planes/paciente/{id}` | ✅ Verificado contra la API real + PostgreSQL (con rollback) |
-| `ms-plan-nutricional` → `ms-pacientes` | **Consumer** (`PacienteGatewayHttp`) | `GET /pacientes/{id}` (200 y 404) | ⏳ Pact generado; lo verifica el equipo de ms-pacientes |
 
 ```bash
 uv run pytest tests/contract/consumer -v    # genera pacts/*.json
@@ -604,12 +603,12 @@ pruebas de integración y los hallazgos.
 | Capa de Aplicación (casos de uso, queries) | Completo |
 | Pruebas unitarias | 388 tests · `pytest` + `unittest.mock` · **81 % de cobertura**, umbral `fail_under = 80` |
 | Pruebas de integración | 66 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` + colección Postman |
-| Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) y este servicio → `ms-pacientes` (pact generado) |
+| Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
 | Entorno de pruebas para IA | 3 subagentes (`test-writer`, `integration-test-writer`, `pact-writer`) + 3 skills + 2 guardianes automáticos (13 + 12 tests) |
 | API REST (FastAPI, endpoints, schemas) | Completo — `/planes`, `/catalogo-recetas`, `/plantillas` |
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
 | Mensajería | Outbox + relay, consumidor con inbox, DLX `nurtricenter.events.dlx` y cola `.dlq` (M2/M3) |
-| Gateway Pacientes | `PacienteGatewayHttp` implementado y cubierto por contrato Pact; además existe `PacienteGatewayMock` para pruebas unitarias; aún no está cableado en los casos de uso |
+| Gateway Pacientes | `PacienteGatewayMock` para pruebas unitarias, aún no cableado en los casos de uso; sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
 | Base de datos | DDL en `bd-ms-plan-nutricional.sql` · se crea automáticamente con Docker |
 
 ---

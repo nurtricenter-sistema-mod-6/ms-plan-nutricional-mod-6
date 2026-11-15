@@ -7,13 +7,13 @@ aplicados al caso de estudio del proyecto final:
 - **Taller de Integration Tests** → `tests/integration/` — 66 tests contra la API
   y PostgreSQL reales, más 13 que validan el propio entorno
   (ver [sección 10](#10-pruebas-de-integración)).
-- **Taller de Contract Testing (Pact)** → `tests/contract/` — 5 interacciones
+- **Taller de Contract Testing (Pact)** → `tests/contract/` — 3 interacciones
   consumer, 1 verificación de provider y 12 tests que validan el entorno
   (ver [sección 11](#11-contract-testing-con-pact)).
 
 **485 tests · 81 % de cobertura solo con las unitarias** (medición de la parte P6 del plan
 de adecuación; los números de las secciones 7 y 8 son de la entrega anterior) (ver [sección 7](#7-cobertura), que explica por qué son dos números y
-no uno), además de **5 interacciones consumer, 1 verificación de provider y 12
+no uno), además de **3 interacciones consumer, 1 verificación de provider y 12
 tests que validan el entorno** (ver [sección 11](#11-contract-testing-con-pact)).
 
 ---
@@ -143,8 +143,7 @@ tests/
 │       ├── conftest.py             # carpeta pacts/, contrato_limpio, mock_server
 │       ├── consumer/
 │       │   ├── cliente_planes.py                        # cliente de "app-paciente"
-│       │   ├── test_app_paciente_consume_planes.py      # 3 interacciones
-│       │   └── test_plan_nutricional_consume_pacientes.py  # 2 interacciones
+│       │   └── test_app_paciente_consume_planes.py      # 3 interacciones
 │       ├── provider/
 │       │   ├── app_provider.py                          # app real + provider states
 │       │   └── test_verificar_planes_provider.py        # verificación con Pact
@@ -389,7 +388,6 @@ statements sin cubrir).
 | `presentation/api/routers/plantillas.py` | 53 % |
 | `presentation/api/routers/catalogo_recetas.py` | 52 % |
 | `infrastructure/persistence/database.py` | 46 % |
-| `infrastructure/gateways/paciente_gateway_http.py` | 39 % |
 | `infrastructure/persistence/receta_catalogo_repository_impl.py` | 35 % |
 | `infrastructure/persistence/plan_repository_impl.py` | 22 % |
 | `infrastructure/persistence/plantilla_plan_repository_impl.py` | 22 % |
@@ -437,7 +435,6 @@ Lo que la capa unitaria no puede cubrir por definición — 245 statements, el
 | Cuerpos de los endpoints de los 3 routers | 84 | requieren una petición HTTP |
 | `database.get_db_session` | 7 | abre sesión, `commit` / `rollback` |
 | `main.lifespan` | 3 | solo se ejecuta con el servidor arrancado |
-| `paciente_gateway_http.obtener_datos` | 9 | petición HTTP real a ms-pacientes; la cubre el consumer de Pact (`tests/contract/`) |
 
 Por eso el techo de la capa unitaria es exactamente el 82 % que se alcanza: no
 falta trabajo, falta base de datos. Subir de ahí exigiría mockear `AsyncSession`
@@ -797,18 +794,11 @@ app-paciente ────────────▶ ms-plan-nutricional     ✅
   GET /planes/{id}            → 200 (plan con días, tiempos y recetas)
   GET /planes/paciente/{id}   → 200 (lista de planes)
   GET /planes/{id}            → 404 (plan inexistente)
-
-ms-plan-nutricional ─────▶ ms-pacientes            ⏳ lo verifica el equipo de ms-pacientes
-  GET /pacientes/{id}         → 200 (nombre, código, identificación)
-  GET /pacientes/{id}         → 404 (PacienteNoEncontradoError)
 ```
 
 - **`app-paciente`** es un consumer simulado: la app móvil del paciente (HU-18).
   Su cliente, `ClientePlanes`, vive en `tests/contract/consumer/cliente_planes.py`.
-- En la segunda relación, **ms-plan-nutricional es el consumer**. El contrato sale
-  del adaptador real `PacienteGatewayHttp`
-  (`src/plan_nutricional/infrastructure/gateways/paciente_gateway_http.py`), que
-  implementa el puerto `PacienteGateway`. El pact generado se entrega a ms-pacientes.
+- ms-plan-nutricional no consume ningún endpoint de otro servicio. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
 
 ### 11.3 Cómo se verifica el provider sin ensuciar la base
 
