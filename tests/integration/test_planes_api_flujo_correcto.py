@@ -26,16 +26,16 @@ FECHA_INICIO = "2026-01-01"
 def cuerpo_plan(paciente_id: str, duracion_dias: int = 15) -> dict:
     """Cuerpo válido de `POST /planes`."""
     return {
-        "paciente_id": paciente_id,
-        "fecha_inicio": FECHA_INICIO,
-        "duracion_dias": duracion_dias,
+        "pacienteId": paciente_id,
+        "fechaInicio": FECHA_INICIO,
+        "duracionDias": duracion_dias,
         "necesidad": {
             "calorias": "2000",
             "proteinas": "120",
             "grasas": "60",
             "carbohidratos": "250",
         },
-        "recomendacion_texto": "Dieta hipocalórica con alto aporte proteico.",
+        "recomendacionTexto": "Dieta hipocalórica con alto aporte proteico.",
     }
 
 
@@ -54,14 +54,14 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     assert respuesta.status_code == 200
     plan = respuesta.json()
     plan_id = plan["id"]
-    assert plan["paciente_id"] == paciente_id
+    assert plan["pacienteId"] == paciente_id
     assert plan["estado"] == "ACTIVO"
-    assert plan["duracion_dias"] == 15
+    assert plan["duracionDias"] == 15
     # fecha_fin la calcula el dominio: fecha_inicio + (duración - 1).
-    assert plan["fecha_fin"] == "2026-01-15"
+    assert plan["fechaFin"] == "2026-01-15"
     # I-P: el plan nace con los días 1..15, vacíos.
-    assert [d["numero_dia"] for d in plan["dias"]] == list(range(1, 16))
-    assert all(d["tiempos_comida"] == [] for d in plan["dias"])
+    assert [d["numeroDia"] for d in plan["dias"]] == list(range(1, 16))
+    assert all(d["tiemposComida"] == [] for d in plan["dias"])
 
     # Act / Assert — 2. (ya no hay paso "agregar día") 3. Agregar un tiempo de comida a ese día
     respuesta = await cliente.post(
@@ -90,10 +90,10 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     assert len(plan["dias"]) == 15
 
     dia = plan["dias"][0]
-    assert dia["numero_dia"] == 1
-    assert len(dia["tiempos_comida"]) == 1
+    assert dia["numeroDia"] == 1
+    assert len(dia["tiemposComida"]) == 1
 
-    tiempo = dia["tiempos_comida"][0]
+    tiempo = dia["tiemposComida"][0]
     assert tiempo["tipo"] == "DESAYUNO"
     assert len(tiempo["recetas"]) == 1
 
@@ -111,11 +111,11 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     assert respuesta.status_code == 200
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert plan["recomendacion_texto"] == "Aumentar la ingesta de fibra."
+    assert plan["recomendacionTexto"] == "Aumentar la ingesta de fibra."
 
     # Act / Assert — 7. Finalizar el plan
     respuesta = await cliente.patch(
-        f"/planes/{plan_id}/estado", json={"nuevo_estado": "FINALIZADO"}
+        f"/planes/{plan_id}/estado", json={"nuevoEstado": "FINALIZADO"}
     )
     assert respuesta.status_code == 200
 
@@ -123,7 +123,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     assert plan["estado"] == "FINALIZADO"
     # Los días y su contenido siguen ahí tras el cambio de estado.
     assert len(plan["dias"]) == 15
-    assert len(plan["dias"][0]["tiempos_comida"]) == 1
+    assert len(plan["dias"][0]["tiemposComida"]) == 1
 
 
 async def test_vaciar_un_dia_borra_sus_tiempos_de_la_base_y_conserva_el_dia(cliente):
@@ -140,9 +140,9 @@ async def test_vaciar_un_dia_borra_sus_tiempos_de_la_base_y_conserva_el_dia(clie
     # Assert
     assert respuesta.status_code == 200
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert [d["numero_dia"] for d in plan["dias"]] == list(range(1, 16))
-    assert plan["dias"][2]["tiempos_comida"] == []
-    assert [t["tipo"] for t in plan["dias"][3]["tiempos_comida"]] == ["CENA"]
+    assert [d["numeroDia"] for d in plan["dias"]] == list(range(1, 16))
+    assert plan["dias"][2]["tiemposComida"] == []
+    assert [t["tipo"] for t in plan["dias"][3]["tiemposComida"]] == ["CENA"]
 
 
 async def test_listar_planes_activos_devuelve_solo_los_activos(cliente):
@@ -152,7 +152,7 @@ async def test_listar_planes_activos_devuelve_solo_los_activos(cliente):
         await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))
     ).json()["id"]
     await cliente.patch(
-        f"/planes/{plan_finalizado_id}/estado", json={"nuevo_estado": "FINALIZADO"}
+        f"/planes/{plan_finalizado_id}/estado", json={"nuevoEstado": "FINALIZADO"}
     )
 
     # Act
@@ -206,10 +206,10 @@ async def test_crear_plan_de_treinta_dias_calcula_bien_la_fecha_fin(cliente):
     # Assert
     assert respuesta.status_code == 200
     plan = respuesta.json()
-    assert plan["duracion_dias"] == 30
-    assert plan["fecha_inicio"] == FECHA_INICIO
-    assert plan["fecha_fin"] == str(date(2026, 1, 30))
-    assert [d["numero_dia"] for d in plan["dias"]] == list(range(1, 31))
+    assert plan["duracionDias"] == 30
+    assert plan["fechaInicio"] == FECHA_INICIO
+    assert plan["fechaFin"] == str(date(2026, 1, 30))
+    assert [d["numeroDia"] for d in plan["dias"]] == list(range(1, 31))
 
 
 # ---------------------------------------------------------------------------

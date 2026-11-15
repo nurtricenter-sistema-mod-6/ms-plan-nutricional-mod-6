@@ -52,8 +52,8 @@ async def test_crear_un_plan_devuelve_sus_fechas_de_auditoria_en_la_paz(cliente,
     # Assert — la respuesta del POST y la del GET llevan el mismo instante en -04:00
     assert creado.status_code == 200
     for cuerpo in (creado.json(), leido.json()):
-        assert cuerpo["fecha_creacion"] == CREACION_LA_PAZ
-        assert cuerpo["fecha_modificacion"] == CREACION_LA_PAZ
+        assert cuerpo["fechaCreacion"] == CREACION_LA_PAZ
+        assert cuerpo["fechaModificacion"] == CREACION_LA_PAZ
 
 
 @pytest.mark.parametrize(
@@ -77,8 +77,8 @@ async def test_modificar_el_plan_o_un_hijo_mueve_solo_la_fecha_de_modificacion(
     # Assert
     assert respuesta.status_code == 200
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert plan["fecha_creacion"] == CREACION_LA_PAZ
-    assert plan["fecha_modificacion"] == CAMBIO_LA_PAZ
+    assert plan["fechaCreacion"] == CREACION_LA_PAZ
+    assert plan["fechaModificacion"] == CAMBIO_LA_PAZ
 
 
 async def test_vaciar_un_dia_mueve_la_fecha_de_modificacion_del_plan(cliente, reloj):
@@ -92,7 +92,7 @@ async def test_vaciar_un_dia_mueve_la_fecha_de_modificacion_del_plan(cliente, re
 
     # Assert
     assert respuesta.status_code == 200
-    assert (await cliente.get(f"/planes/{plan_id}")).json()["fecha_modificacion"] == CAMBIO_LA_PAZ
+    assert (await cliente.get(f"/planes/{plan_id}")).json()["fechaModificacion"] == CAMBIO_LA_PAZ
 
 
 async def test_leer_un_plan_no_mueve_su_fecha_de_modificacion(cliente, reloj):
@@ -104,7 +104,7 @@ async def test_leer_un_plan_no_mueve_su_fecha_de_modificacion(cliente, reloj):
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
 
     # Assert
-    assert plan["fecha_modificacion"] == CREACION_LA_PAZ
+    assert plan["fechaModificacion"] == CREACION_LA_PAZ
 
 
 async def test_la_receta_de_catalogo_lleva_sus_fechas_y_un_cambio_mueve_la_de_modificacion(
@@ -126,24 +126,24 @@ async def test_la_receta_de_catalogo_lleva_sus_fechas_y_un_cambio_mueve_la_de_mo
     leida = (await cliente.get(f"/catalogo-recetas/{creada['id']}")).json()
 
     # Assert
-    assert creada["fecha_creacion"] == CREACION_LA_PAZ
-    assert leida["fecha_creacion"] == CREACION_LA_PAZ
-    assert leida["fecha_modificacion"] == CAMBIO_LA_PAZ
+    assert creada["fechaCreacion"] == CREACION_LA_PAZ
+    assert leida["fechaCreacion"] == CREACION_LA_PAZ
+    assert leida["fechaModificacion"] == CAMBIO_LA_PAZ
 
 
 async def test_la_plantilla_lleva_sus_fechas_y_un_dia_nuevo_mueve_la_de_modificacion(
     cliente, reloj
 ):
     # Arrange
-    cuerpo = {"nombre": f"Plantilla {uuid4()}", "descripcion": "Base", "duracion_dias": 15}
+    cuerpo = {"nombre": f"Plantilla {uuid4()}", "descripcion": "Base", "duracionDias": 15}
     creada = (await cliente.post("/plantillas", json=cuerpo)).json()
     reloj.instante = INSTANTE_CAMBIO
 
     # Act
-    await cliente.post(f"/plantillas/{creada['id']}/dias", json={"numero_dia": 1})
+    await cliente.post(f"/plantillas/{creada['id']}/dias", json={"numeroDia": 1})
     leida = (await cliente.get(f"/plantillas/{creada['id']}")).json()
 
     # Assert
-    assert creada["fecha_creacion"] == CREACION_LA_PAZ
-    assert leida["fecha_creacion"] == CREACION_LA_PAZ
-    assert leida["fecha_modificacion"] == CAMBIO_LA_PAZ
+    assert creada["fechaCreacion"] == CREACION_LA_PAZ
+    assert leida["fechaCreacion"] == CREACION_LA_PAZ
+    assert leida["fechaModificacion"] == CAMBIO_LA_PAZ

@@ -3,7 +3,8 @@ from typing import Annotated
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 
 # S19: los límites reflejan las columnas (VARCHAR y NUMERIC) para que un valor que no cabe
 # sea un 400 de validación y no un error de la base. NUMERIC(10,2) admite hasta 99 999 999.99
@@ -16,16 +17,33 @@ Cantidad = Annotated[Decimal, Field(lt=Decimal("10000000"), allow_inf_nan=False)
 from plan_nutricional.domain.model.enums import EstadoPlan, TipoTiempoComida
 
 
+class ModeloEntrada(BaseModel):
+    """Cuerpo de una petición: solo acepta los nombres en camelCase (A5, S27)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=False, validate_by_alias=True)
+
+
+class ModeloSalida(BaseModel):
+    """Cuerpo de una respuesta: se construye por nombre de atributo y se serializa en camelCase.
+
+    Los eventos de integración no pasan por aquí: siguen en snake_case (M7).
+    """
+
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, validate_by_alias=True, serialize_by_alias=True
+    )
+
+
 # ---- Shared ----
 
-class NecesidadNutricionalRequest(BaseModel):
+class NecesidadNutricionalRequest(ModeloEntrada):
     calorias: Macro
     proteinas: Macro
     grasas: Macro
     carbohidratos: Macro
 
 
-class NecesidadNutricionalResponse(BaseModel):
+class NecesidadNutricionalResponse(ModeloSalida):
     calorias: Decimal
     proteinas: Decimal
     grasas: Decimal
@@ -34,7 +52,7 @@ class NecesidadNutricionalResponse(BaseModel):
 
 # ---- Recetas ----
 
-class AgregarRecetaRequest(BaseModel):
+class AgregarRecetaRequest(ModeloEntrada):
     nombre: Nombre
     descripcion: str
     instrucciones: str
@@ -42,7 +60,7 @@ class AgregarRecetaRequest(BaseModel):
     unidad: Unidad
 
 
-class RecetaResponse(BaseModel):
+class RecetaResponse(ModeloSalida):
     id: UUID
     nombre: str
     descripcion: str
@@ -53,11 +71,11 @@ class RecetaResponse(BaseModel):
 
 # ---- Tiempos de comida ----
 
-class AgregarTiempoComidaRequest(BaseModel):
+class AgregarTiempoComidaRequest(ModeloEntrada):
     tipo: TipoTiempoComida
 
 
-class TiempoComidaResponse(BaseModel):
+class TiempoComidaResponse(ModeloSalida):
     id: UUID
     tipo: TipoTiempoComida
     recetas: list[RecetaResponse]
@@ -65,7 +83,7 @@ class TiempoComidaResponse(BaseModel):
 
 # ---- Días ----
 
-class PlanDiaResponse(BaseModel):
+class PlanDiaResponse(ModeloSalida):
     id: UUID
     numero_dia: int
     tiempos_comida: list[TiempoComidaResponse]
@@ -73,7 +91,7 @@ class PlanDiaResponse(BaseModel):
 
 # ---- Planes ----
 
-class CrearPlanRequest(BaseModel):
+class CrearPlanRequest(ModeloEntrada):
     paciente_id: UUID
     fecha_inicio: date
     duracion_dias: int
@@ -81,7 +99,7 @@ class CrearPlanRequest(BaseModel):
     recomendacion_texto: str
 
 
-class PlanResponse(BaseModel):
+class PlanResponse(ModeloSalida):
     id: UUID
     paciente_id: UUID
     fecha_inicio: date
@@ -95,15 +113,15 @@ class PlanResponse(BaseModel):
     fecha_modificacion: datetime | None
 
 
-class ModificarRecomendacionRequest(BaseModel):
+class ModificarRecomendacionRequest(ModeloEntrada):
     texto: str
 
 
-class CambiarEstadoPlanRequest(BaseModel):
+class CambiarEstadoPlanRequest(ModeloEntrada):
     nuevo_estado: EstadoPlan
 
 
-class AgregarRecetaDesdeCatalogoRequest(BaseModel):
+class AgregarRecetaDesdeCatalogoRequest(ModeloEntrada):
     receta_catalogo_id: UUID
     cantidad: Cantidad | None = None
     unidad: Unidad | None = None
@@ -111,7 +129,7 @@ class AgregarRecetaDesdeCatalogoRequest(BaseModel):
 
 # ---- Catálogo de recetas ----
 
-class CrearRecetaCatalogoRequest(BaseModel):
+class CrearRecetaCatalogoRequest(ModeloEntrada):
     nombre: Nombre
     descripcion: str
     instrucciones: str
@@ -119,7 +137,7 @@ class CrearRecetaCatalogoRequest(BaseModel):
     unidad: Unidad
 
 
-class ActualizarRecetaCatalogoRequest(BaseModel):
+class ActualizarRecetaCatalogoRequest(ModeloEntrada):
     nombre: Nombre
     descripcion: str
     instrucciones: str
@@ -127,7 +145,7 @@ class ActualizarRecetaCatalogoRequest(BaseModel):
     unidad: Unidad
 
 
-class RecetaCatalogoResponse(BaseModel):
+class RecetaCatalogoResponse(ModeloSalida):
     id: UUID
     nombre: str
     descripcion: str
@@ -141,46 +159,46 @@ class RecetaCatalogoResponse(BaseModel):
 
 # ---- Plantillas de plan ----
 
-class CrearPlantillaRequest(BaseModel):
+class CrearPlantillaRequest(ModeloEntrada):
     nombre: Nombre
     descripcion: str
     duracion_dias: int
 
 
-class AgregarPlantillaDiaRequest(BaseModel):
+class AgregarPlantillaDiaRequest(ModeloEntrada):
     numero_dia: int
 
 
-class AgregarPlantillaTiempoComidaRequest(BaseModel):
+class AgregarPlantillaTiempoComidaRequest(ModeloEntrada):
     tipo: TipoTiempoComida
 
 
-class AgregarPlantillaRecetaRequest(BaseModel):
+class AgregarPlantillaRecetaRequest(ModeloEntrada):
     receta_catalogo_id: UUID
     cantidad: Cantidad
     unidad: Unidad
 
 
-class PlantillaRecetaResponse(BaseModel):
+class PlantillaRecetaResponse(ModeloSalida):
     id: UUID
     receta_catalogo_id: UUID
     cantidad: Decimal
     unidad: str
 
 
-class PlantillaTiempoComidaResponse(BaseModel):
+class PlantillaTiempoComidaResponse(ModeloSalida):
     id: UUID
     tipo: TipoTiempoComida
     recetas: list[PlantillaRecetaResponse]
 
 
-class PlantillaDiaResponse(BaseModel):
+class PlantillaDiaResponse(ModeloSalida):
     id: UUID
     numero_dia: int
     tiempos_comida: list[PlantillaTiempoComidaResponse]
 
 
-class PlantillaResponse(BaseModel):
+class PlantillaResponse(ModeloSalida):
     id: UUID
     nombre: str
     descripcion: str
@@ -190,7 +208,7 @@ class PlantillaResponse(BaseModel):
     fecha_modificacion: datetime | None
 
 
-class CrearPlanDesdePlantillaRequest(BaseModel):
+class CrearPlanDesdePlantillaRequest(ModeloEntrada):
     plantilla_id: UUID
     paciente_id: UUID
     fecha_inicio: date

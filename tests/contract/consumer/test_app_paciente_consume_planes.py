@@ -42,23 +42,23 @@ def plan_esperado(plan_id: str, paciente_id: str) -> dict:
     """Forma de `PlanResponse` que la app necesita para pintar el plan."""
     return {
         "id": match.uuid(plan_id),
-        "paciente_id": match.uuid(paciente_id),
-        "fecha_inicio": match.date("2026-01-01", "%Y-%m-%d"),
-        "fecha_fin": match.date("2026-01-15", "%Y-%m-%d"),
+        "pacienteId": match.uuid(paciente_id),
+        "fechaInicio": match.date("2026-01-01", "%Y-%m-%d"),
+        "fechaFin": match.date("2026-01-15", "%Y-%m-%d"),
         "estado": match.regex("ACTIVO", regex=ESTADO),
-        "duracion_dias": match.integer(15),
+        "duracionDias": match.integer(15),
         "necesidad": {
             "calorias": match.regex("2000.00", regex=DECIMAL),
             "proteinas": match.regex("120.00", regex=DECIMAL),
             "grasas": match.regex("60.00", regex=DECIMAL),
             "carbohidratos": match.regex("250.00", regex=DECIMAL),
         },
-        "recomendacion_texto": match.string("Evitar azúcares refinados"),
+        "recomendacionTexto": match.string("Evitar azúcares refinados"),
         "dias": match.each_like(
             {
                 "id": match.uuid(),
-                "numero_dia": match.integer(1),
-                "tiempos_comida": match.each_like(
+                "numeroDia": match.integer(1),
+                "tiemposComida": match.each_like(
                     {
                         "id": match.uuid(),
                         "tipo": match.regex("DESAYUNO", regex=TIPO_TIEMPO),
@@ -110,7 +110,7 @@ async def test_obtener_plan_existente_devuelve_el_plan_con_su_estructura(pact):
     # Assert
     assert plan["id"] == PLAN_ID
     assert plan["estado"] == "ACTIVO"
-    assert plan["dias"][0]["tiempos_comida"][0]["recetas"][0]["nombre"]
+    assert plan["dias"][0]["tiemposComida"][0]["recetas"][0]["nombre"]
 
 
 async def test_obtener_planes_de_un_paciente_devuelve_la_lista_de_sus_planes(pact):
@@ -134,7 +134,7 @@ async def test_obtener_planes_de_un_paciente_devuelve_la_lista_de_sus_planes(pac
 
     # Assert
     assert len(planes) >= 1
-    assert all(p["paciente_id"] == PACIENTE_ID for p in planes)
+    assert all(p["pacienteId"] == PACIENTE_ID for p in planes)
 
 
 async def test_obtener_plan_inexistente_lanza_plan_no_encontrado(pact):

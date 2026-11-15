@@ -47,8 +47,8 @@
               "dias": [
                 {
                   "id": null,
-                  "numero_dia": 1,
-                  "tiempos_comida": [
+                  "numeroDia": 1,
+                  "tiemposComida": [
                     {
                       "id": null,
                       "recetas": [
@@ -66,10 +66,10 @@
                   ]
                 }
               ],
-              "duracion_dias": 15,
+              "duracionDias": 15,
               "estado": "ACTIVO",
-              "fecha_fin": "2026-01-15",
-              "fecha_inicio": "2026-01-01",
+              "fechaFin": "2026-01-15",
+              "fechaInicio": "2026-01-01",
               "id": "11111111-1111-4111-8111-111111111111",
               "necesidad": {
                 "calorias": "2000.00",
@@ -77,8 +77,8 @@
                 "grasas": "60.00",
                 "proteinas": "120.00"
               },
-              "paciente_id": "22222222-2222-4222-8222-222222222222",
-              "recomendacion_texto": "Evitar azúcares refinados"
+              "pacienteId": "22222222-2222-4222-8222-222222222222",
+              "recomendacionTexto": "Evitar azúcares refinados"
             }
           ],
           "contentType": "application/json",
@@ -89,10 +89,10 @@
             "$[*].dias[*].id": {
               "type": "Uuid"
             },
-            "$[*].dias[*].tiempos_comida[*].id": {
+            "$[*].dias[*].tiemposComida[*].id": {
               "type": "Uuid"
             },
-            "$[*].dias[*].tiempos_comida[*].recetas[*].id": {
+            "$[*].dias[*].tiemposComida[*].recetas[*].id": {
               "type": "Uuid"
             }
           }
@@ -130,7 +130,7 @@
                 }
               ]
             },
-            "$[*].dias[*].numero_dia": {
+            "$[*].dias[*].numeroDia": {
               "combine": "AND",
               "matchers": [
                 {
@@ -138,7 +138,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida": {
+            "$[*].dias[*].tiemposComida": {
               "combine": "AND",
               "matchers": [
                 {
@@ -146,7 +146,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].id": {
+            "$[*].dias[*].tiemposComida[*].id": {
               "combine": "AND",
               "matchers": [
                 {
@@ -155,7 +155,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].recetas": {
+            "$[*].dias[*].tiemposComida[*].recetas": {
               "combine": "AND",
               "matchers": [
                 {
@@ -163,7 +163,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].recetas[*].cantidad": {
+            "$[*].dias[*].tiemposComida[*].recetas[*].cantidad": {
               "combine": "AND",
               "matchers": [
                 {
@@ -172,7 +172,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].recetas[*].descripcion": {
+            "$[*].dias[*].tiemposComida[*].recetas[*].descripcion": {
               "combine": "AND",
               "matchers": [
                 {
@@ -180,7 +180,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].recetas[*].id": {
+            "$[*].dias[*].tiemposComida[*].recetas[*].id": {
               "combine": "AND",
               "matchers": [
                 {
@@ -189,7 +189,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].recetas[*].instrucciones": {
+            "$[*].dias[*].tiemposComida[*].recetas[*].instrucciones": {
               "combine": "AND",
               "matchers": [
                 {
@@ -197,7 +197,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].recetas[*].nombre": {
+            "$[*].dias[*].tiemposComida[*].recetas[*].nombre": {
               "combine": "AND",
               "matchers": [
                 {
@@ -205,7 +205,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].recetas[*].unidad": {
+            "$[*].dias[*].tiemposComida[*].recetas[*].unidad": {
               "combine": "AND",
               "matchers": [
                 {
@@ -213,7 +213,7 @@
                 }
               ]
             },
-            "$[*].dias[*].tiempos_comida[*].tipo": {
+            "$[*].dias[*].tiemposComida[*].tipo": {
               "combine": "AND",
               "matchers": [
                 {
@@ -222,7 +222,7 @@
                 }
               ]
             },
-            "$[*].duracion_dias": {
+            "$[*].duracionDias": {
               "combine": "AND",
               "matchers": [
                 {
@@ -239,7 +239,7 @@
                 }
               ]
             },
-            "$[*].fecha_fin": {
+            "$[*].fechaFin": {
               "combine": "AND",
               "matchers": [
                 {
@@ -248,7 +248,7 @@
                 }
               ]
             },
-            "$[*].fecha_inicio": {
+            "$[*].fechaInicio": {
               "combine": "AND",
               "matchers": [
                 {
@@ -302,7 +302,7 @@
                 }
               ]
             },
-            "$[*].paciente_id": {
+            "$[*].pacienteId": {
               "combine": "AND",
               "matchers": [
                 {
@@ -311,7 +311,7 @@
                 }
               ]
             },
-            "$[*].recomendacion_texto": {
+            "$[*].recomendacionTexto": {
               "combine": "AND",
               "matchers": [
                 {
@@ -368,8 +368,8 @@
             "dias": [
               {
                 "id": null,
-                "numero_dia": 1,
-                "tiempos_comida": [
+                "numeroDia": 1,
+                "tiemposComida": [
                   {
                     "id": null,
                     "recetas": [
@@ -387,10 +387,10 @@
                 ]
               }
             ],
-            "duracion_dias": 15,
+            "duracionDias": 15,
             "estado": "ACTIVO",
-            "fecha_fin": "2026-01-15",
-            "fecha_inicio": "2026-01-01",
+            "fechaFin": "2026-01-15",
+            "fechaInicio": "2026-01-01",
             "id": "11111111-1111-4111-8111-111111111111",
             "necesidad": {
               "calorias": "2000.00",
@@ -398,8 +398,8 @@
               "grasas": "60.00",
               "proteinas": "120.00"
             },
-            "paciente_id": "22222222-2222-4222-8222-222222222222",
-            "recomendacion_texto": "Evitar azúcares refinados"
+            "pacienteId": "22222222-2222-4222-8222-222222222222",
+            "recomendacionTexto": "Evitar azúcares refinados"
           },
           "contentType": "application/json",
           "encoded": false
@@ -409,10 +409,10 @@
             "$.dias[*].id": {
               "type": "Uuid"
             },
-            "$.dias[*].tiempos_comida[*].id": {
+            "$.dias[*].tiemposComida[*].id": {
               "type": "Uuid"
             },
-            "$.dias[*].tiempos_comida[*].recetas[*].id": {
+            "$.dias[*].tiemposComida[*].recetas[*].id": {
               "type": "Uuid"
             }
           }
@@ -441,7 +441,7 @@
                 }
               ]
             },
-            "$.dias[*].numero_dia": {
+            "$.dias[*].numeroDia": {
               "combine": "AND",
               "matchers": [
                 {
@@ -449,7 +449,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida": {
+            "$.dias[*].tiemposComida": {
               "combine": "AND",
               "matchers": [
                 {
@@ -457,7 +457,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].id": {
+            "$.dias[*].tiemposComida[*].id": {
               "combine": "AND",
               "matchers": [
                 {
@@ -466,7 +466,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].recetas": {
+            "$.dias[*].tiemposComida[*].recetas": {
               "combine": "AND",
               "matchers": [
                 {
@@ -474,7 +474,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].recetas[*].cantidad": {
+            "$.dias[*].tiemposComida[*].recetas[*].cantidad": {
               "combine": "AND",
               "matchers": [
                 {
@@ -483,7 +483,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].recetas[*].descripcion": {
+            "$.dias[*].tiemposComida[*].recetas[*].descripcion": {
               "combine": "AND",
               "matchers": [
                 {
@@ -491,7 +491,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].recetas[*].id": {
+            "$.dias[*].tiemposComida[*].recetas[*].id": {
               "combine": "AND",
               "matchers": [
                 {
@@ -500,7 +500,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].recetas[*].instrucciones": {
+            "$.dias[*].tiemposComida[*].recetas[*].instrucciones": {
               "combine": "AND",
               "matchers": [
                 {
@@ -508,7 +508,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].recetas[*].nombre": {
+            "$.dias[*].tiemposComida[*].recetas[*].nombre": {
               "combine": "AND",
               "matchers": [
                 {
@@ -516,7 +516,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].recetas[*].unidad": {
+            "$.dias[*].tiemposComida[*].recetas[*].unidad": {
               "combine": "AND",
               "matchers": [
                 {
@@ -524,7 +524,7 @@
                 }
               ]
             },
-            "$.dias[*].tiempos_comida[*].tipo": {
+            "$.dias[*].tiemposComida[*].tipo": {
               "combine": "AND",
               "matchers": [
                 {
@@ -533,7 +533,7 @@
                 }
               ]
             },
-            "$.duracion_dias": {
+            "$.duracionDias": {
               "combine": "AND",
               "matchers": [
                 {
@@ -550,7 +550,7 @@
                 }
               ]
             },
-            "$.fecha_fin": {
+            "$.fechaFin": {
               "combine": "AND",
               "matchers": [
                 {
@@ -559,7 +559,7 @@
                 }
               ]
             },
-            "$.fecha_inicio": {
+            "$.fechaInicio": {
               "combine": "AND",
               "matchers": [
                 {
@@ -613,7 +613,7 @@
                 }
               ]
             },
-            "$.paciente_id": {
+            "$.pacienteId": {
               "combine": "AND",
               "matchers": [
                 {
@@ -622,7 +622,7 @@
                 }
               ]
             },
-            "$.recomendacion_texto": {
+            "$.recomendacionTexto": {
               "combine": "AND",
               "matchers": [
                 {

@@ -63,7 +63,7 @@ async def test_agregar_dia_ya_no_existe_como_endpoint_y_devuelve_404(cliente):
     plan_id = await _crear_plan(cliente)
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numero_dia": 1})
+    respuesta = await cliente.post(f"/planes/{plan_id}/dias", json={"numeroDia": 1})
 
     # Assert
     assert respuesta.status_code == 404
@@ -89,7 +89,7 @@ async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cli
     assert respuesta.json()["codigo"] == "TIEMPO_COMIDA_DUPLICADO"
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert len(plan["dias"][0]["tiempos_comida"]) == 1
+    assert len(plan["dias"][0]["tiemposComida"]) == 1
 
 
 async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve_409(cliente):
@@ -118,13 +118,13 @@ async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve
 
     # Y en la base sigue habiendo una sola receta.
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert len(plan["dias"][0]["tiempos_comida"][0]["recetas"]) == 1
+    assert len(plan["dias"][0]["tiemposComida"][0]["recetas"]) == 1
 
 
 async def test_agregar_tiempo_comida_a_plan_finalizado_devuelve_409(cliente):
     # Arrange
     plan_id = await _crear_plan(cliente)
-    await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevo_estado": "FINALIZADO"})
+    await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevoEstado": "FINALIZADO"})
 
     # Act
     respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"})
@@ -134,13 +134,13 @@ async def test_agregar_tiempo_comida_a_plan_finalizado_devuelve_409(cliente):
     assert respuesta.json()["codigo"] == "PLAN_NO_MODIFICABLE"
 
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert plan["dias"][0]["tiempos_comida"] == []
+    assert plan["dias"][0]["tiemposComida"] == []
 
 
 async def test_vaciar_un_dia_de_un_plan_cancelado_devuelve_409(cliente):
     # Arrange
     plan_id = await _crear_plan(cliente)
-    await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevo_estado": "CANCELADO"})
+    await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevoEstado": "CANCELADO"})
 
     # Act
     respuesta = await cliente.delete(f"/planes/{plan_id}/dias/1")
@@ -154,11 +154,11 @@ async def test_reactivar_un_plan_finalizado_devuelve_409(cliente):
     """FINALIZADO es un estado terminal: no admite ninguna transición."""
     # Arrange
     plan_id = await _crear_plan(cliente)
-    await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevo_estado": "FINALIZADO"})
+    await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevoEstado": "FINALIZADO"})
 
     # Act
     respuesta = await cliente.patch(
-        f"/planes/{plan_id}/estado", json={"nuevo_estado": "ACTIVO"}
+        f"/planes/{plan_id}/estado", json={"nuevoEstado": "ACTIVO"}
     )
 
     # Assert
@@ -219,7 +219,7 @@ async def test_crear_plan_con_duracion_no_permitida_devuelve_400(cliente):
 
 async def test_crear_plan_con_recomendacion_vacia_devuelve_400(cliente):
     # Arrange
-    cuerpo = {**cuerpo_plan(str(uuid4())), "recomendacion_texto": "   "}
+    cuerpo = {**cuerpo_plan(str(uuid4())), "recomendacionTexto": "   "}
 
     # Act
     respuesta = await cliente.post("/planes", json=cuerpo)
@@ -233,7 +233,7 @@ async def test_crear_plan_sin_paciente_id_devuelve_400_de_validacion(cliente):
     """Este 400 no lo produce el dominio, sino la validación de Pydantic."""
     # Arrange
     cuerpo = cuerpo_plan(str(uuid4()))
-    del cuerpo["paciente_id"]
+    del cuerpo["pacienteId"]
 
     # Act
     respuesta = await cliente.post("/planes", json=cuerpo)

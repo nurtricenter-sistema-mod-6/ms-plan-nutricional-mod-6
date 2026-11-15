@@ -87,7 +87,7 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
         ("GET", "/planes/no-es-uuid", {}, 400, "ID_INVALIDO"),
         ("GET", "/planes/paciente/123", {}, 400, "ID_INVALIDO"),
         ("GET", "/catalogo-recetas/no-es-uuid", {}, 400, "ID_INVALIDO"),
-        ("PATCH", "/planes/no-es-uuid/estado", {"json": {"nuevo_estado": "ACTIVO"}},
+        ("PATCH", "/planes/no-es-uuid/estado", {"json": {"nuevoEstado": "ACTIVO"}},
          400, "ID_INVALIDO"),
         # D2: un id bien formado que no existe es 400 con el código de su entidad.
         ("GET", f"/catalogo-recetas/{uuid4()}", {}, 400, "RECETA_CATALOGO_NO_ENCONTRADA"),
@@ -112,14 +112,14 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
         (
             "POST",
             "/planes",
-            {"json": {**cuerpo_plan(str(uuid4())), "fecha_inicio": "mañana"}},
+            {"json": {**cuerpo_plan(str(uuid4())), "fechaInicio": "mañana"}},
             400,
             "SOLICITUD_INVALIDA",
         ),
         (
             "POST",
             "/planes",
-            {"json": {**cuerpo_plan(str(uuid4())), "duracion_dias": "quince"}},
+            {"json": {**cuerpo_plan(str(uuid4())), "duracionDias": "quince"}},
             400,
             "SOLICITUD_INVALIDA",
         ),
@@ -143,7 +143,7 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
         (
             "POST",
             "/planes",
-            {"json": {**cuerpo_plan(str(uuid4())), "recomendacion_texto": "a\u0000b"}},
+            {"json": {**cuerpo_plan(str(uuid4())), "recomendacionTexto": "a\u0000b"}},
             400,
             "DATO_FUERA_DE_RANGO",
         ),
@@ -158,18 +158,18 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
         ("POST", recetas, {"json": {**receta, "cantidad": "10000000"}}, 400, "SOLICITUD_INVALIDA"),
         ("PATCH", f"/planes/{plan_id}/recomendacion", {"json": {"texto": 5}},
          400, "SOLICITUD_INVALIDA"),
-        ("PATCH", f"/planes/{plan_id}/estado", {"json": {"nuevo_estado": "BORRADO"}},
+        ("PATCH", f"/planes/{plan_id}/estado", {"json": {"nuevoEstado": "BORRADO"}},
          400, "SOLICITUD_INVALIDA"),
         ("POST", "/catalogo-recetas", {"json": _cuerpo_receta_catalogo("x" * 201)},
          400, "SOLICITUD_INVALIDA"),
         ("POST", "/catalogo-recetas", {"json": {**_cuerpo_receta_catalogo("Ok"), "cantidad": "-1"}},
          400, "VALOR_INVALIDO"),
         ("POST", "/plantillas", {"json": {"nombre": "x" * 201, "descripcion": "d",
-                                          "duracion_dias": 15}}, 400, "SOLICITUD_INVALIDA"),
+                                          "duracionDias": 15}}, 400, "SOLICITUD_INVALIDA"),
         ("POST", "/plantillas", {"json": {"nombre": "P", "descripcion": "d",
-                                          "duracion_dias": 7}}, 400, "VALOR_INVALIDO"),
+                                          "duracionDias": 7}}, 400, "VALOR_INVALIDO"),
         # S26: fecha extrema y paciente en ceros son 400 con su código, nunca 500 ni un 201.
-        ("POST", "/planes", {"json": {**cuerpo_plan(str(uuid4())), "fecha_inicio": "9999-12-31"}},
+        ("POST", "/planes", {"json": {**cuerpo_plan(str(uuid4())), "fechaInicio": "9999-12-31"}},
          400, "FECHA_INICIO_FUERA_DE_RANGO"),
         ("POST", "/planes", {"json": cuerpo_plan("00000000-0000-0000-0000-000000000000")},
          400, "ID_INVALIDO"),
@@ -207,7 +207,7 @@ async def test_un_valor_que_la_base_rechaza_devuelve_400_y_no_un_201_falso(clien
     recibe un 201 de algo que nunca se guardó."""
     # Arrange
     paciente_id = str(uuid4())
-    cuerpo = {**cuerpo_plan(paciente_id), "recomendacion_texto": "a\u0000b"}
+    cuerpo = {**cuerpo_plan(paciente_id), "recomendacionTexto": "a\u0000b"}
 
     # Act
     respuesta = await cliente.post("/planes", json=cuerpo)
@@ -229,7 +229,7 @@ async def test_un_valor_rechazado_por_la_base_en_una_modificacion_no_devuelve_un
     # Assert
     _assert_cuerpo_de_error(respuesta, 400, "DATO_FUERA_DE_RANGO")
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert plan["recomendacion_texto"] == cuerpo_plan("x")["recomendacion_texto"]
+    assert plan["recomendacionTexto"] == cuerpo_plan("x")["recomendacionTexto"]
 
 
 async def test_un_error_de_validacion_devuelve_400_y_nunca_422(cliente):
@@ -290,7 +290,7 @@ async def test_actualizar_una_receta_de_catalogo_conservando_su_nombre_devuelve_
 
 async def test_crear_una_plantilla_con_un_nombre_ya_usado_devuelve_409(cliente):
     # Arrange
-    cuerpo = {"nombre": f"Plantilla {uuid4()}", "descripcion": "Base", "duracion_dias": 15}
+    cuerpo = {"nombre": f"Plantilla {uuid4()}", "descripcion": "Base", "duracionDias": 15}
     assert (await cliente.post("/plantillas", json=cuerpo)).status_code == 200
 
     # Act
