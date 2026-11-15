@@ -61,6 +61,8 @@ app = FastAPI(
     title="ms-plan-nutricional — NUR-TRICENTER",
     version="0.2.0",
     lifespan=lifespan,
+    # L50 #20: `/planes/` responde 404 JSON, no una redirección 307 sin cuerpo (S27).
+    redirect_slashes=False,
 )
 
 register_exception_handlers(app)

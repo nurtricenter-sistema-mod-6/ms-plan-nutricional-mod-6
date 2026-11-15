@@ -175,6 +175,8 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
          400, "ID_INVALIDO"),
         ("PUT", "/planes", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
         ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
+        # L50 #20: sin redirección 307 por la barra final; ese path no existe.
+        ("GET", "/planes/", {}, 404, "RECURSO_NO_ENCONTRADO"),
     ]
 
 
