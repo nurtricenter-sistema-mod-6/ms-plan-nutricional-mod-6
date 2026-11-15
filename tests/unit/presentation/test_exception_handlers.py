@@ -33,7 +33,7 @@ from plan_nutricional.domain.exceptions import (
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
     FechaInicioFueraDeRangoError,
-    PacienteRequeridoError,
+    IdInvalidoError,
     PlanNoEncontradoError,
     PlanNoModificableError,
     PlanNutricionalDomainError,
@@ -120,7 +120,7 @@ CASOS = [
         400,
         "FECHA_INICIO_FUERA_DE_RANGO",
     ),
-    (PacienteRequeridoError(), 400, "PACIENTE_REQUERIDO"),
+    (IdInvalidoError("paciente_id"), 400, "ID_INVALIDO"),
     (
         PlantillaDiaFueraDeDuracionError(99, 15),
         400,

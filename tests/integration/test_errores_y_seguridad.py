@@ -172,7 +172,7 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
         ("POST", "/planes", {"json": {**cuerpo_plan(str(uuid4())), "fecha_inicio": "9999-12-31"}},
          400, "FECHA_INICIO_FUERA_DE_RANGO"),
         ("POST", "/planes", {"json": cuerpo_plan("00000000-0000-0000-0000-000000000000")},
-         400, "PACIENTE_REQUERIDO"),
+         400, "ID_INVALIDO"),
         ("PUT", "/planes", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
         ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
     ]

@@ -20,7 +20,7 @@ from plan_nutricional.domain.exceptions.plan_exceptions import (
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
     FechaInicioFueraDeRangoError,
-    PacienteRequeridoError,
+    IdInvalidoError,
     PlanNoModificableError,
     TransicionEstadoInvalidaError,
 )
@@ -62,7 +62,7 @@ class PlanNutricional:
     ) -> "PlanNutricional":
         # I-P1 (D6): el paciente es obligatorio; un UUID en ceros es un dato faltante, no un id.
         if paciente_id is None or paciente_id.int == 0:
-            raise PacienteRequeridoError()
+            raise IdInvalidoError("paciente_id")
         # I-P2 (S26)
         if not (FECHA_INICIO_MINIMA <= fecha_inicio <= FECHA_INICIO_MAXIMA):
             raise FechaInicioFueraDeRangoError(fecha_inicio, FECHA_INICIO_MINIMA, FECHA_INICIO_MAXIMA)

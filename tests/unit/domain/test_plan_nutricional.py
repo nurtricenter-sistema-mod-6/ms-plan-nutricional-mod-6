@@ -526,9 +526,10 @@ class TestCrearPlanConDatosFueraDelDominio:
         # Arrange
         from uuid import UUID
 
-        from plan_nutricional.domain.exceptions.plan_exceptions import PacienteRequeridoError
+        from plan_nutricional.domain.exceptions.plan_exceptions import IdInvalidoError
 
-        # Act / Assert
-        with pytest.raises(PacienteRequeridoError) as error:
+        # Act / Assert — D6 y D2.1: un UUID nulo es un id inválido, con el campo en camelCase
+        with pytest.raises(IdInvalidoError) as error:
             _crear(UUID(int=0), date(2026, 1, 1))
-        assert error.value.codigo == "PACIENTE_REQUERIDO"
+        assert error.value.codigo == "ID_INVALIDO"
+        assert str(error.value) == "El identificador 'pacienteId' no tiene un formato válido."

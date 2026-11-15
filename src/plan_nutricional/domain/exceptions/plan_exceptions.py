@@ -99,8 +99,13 @@ class FechaInicioFueraDeRangoError(PlanNutricionalDomainError):
         )
 
 
-class PacienteRequeridoError(PlanNutricionalDomainError):
-    codigo = "PACIENTE_REQUERIDO"
+class IdInvalidoError(PlanNutricionalDomainError):
+    """D6 y D2.1: un identificador vacío (UUID nulo) no identifica nada."""
 
-    def __init__(self):
-        super().__init__("El plan necesita el identificador del paciente; no puede ser vacío.")
+    codigo = "ID_INVALIDO"
+
+    def __init__(self, campo: str):
+        # El campo va en camelCase, como en los nombres JSON de HTTP (A5).
+        partes = campo.split("_")
+        campo_camel = partes[0] + "".join(parte.capitalize() for parte in partes[1:])
+        super().__init__(f"El identificador '{campo_camel}' no tiene un formato válido.")
