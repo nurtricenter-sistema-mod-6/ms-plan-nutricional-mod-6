@@ -499,7 +499,7 @@ En `.claude/` hay **dos parejas** de piezas, una por cada tipo de prueba:
 Cada agente, en el paso 2 de su flujo, consulta su skill: así el conocimiento vive
 en un solo sitio y no se duplica. Las dos skills se remiten entre sí en lugar de
 repetir contenido, y **los alcances no se solapan**: el `test-writer` tiene
-prohibido tocar `tests/integration/` y `postman/`, y el `integration-test-writer`
+prohibido tocar `tests/integration/`, y el `integration-test-writer`
 tiene prohibido tocar `tests/unit/` y `tests/conftest.py`. Si le pides al
 `test-writer` que cubra un router, su instrucción es decirlo y detenerse en vez de
 escribir una unitaria con mocks que no probaría el cableado.
@@ -535,15 +535,15 @@ suyo: si sospecha del aislamiento, debe pararse y explicarlo.
 entorno documentado y uno validado:
 
 ```
-tests/integration/test_convenciones_del_entorno.py    ← 13 tests
+tests/integration/test_convenciones_del_entorno.py    ← 10 tests
 ```
 
 Verifica por análisis estático de los propios archivos que no hay mocks en
 integración, que nadie introdujo un `TRUNCATE`/`DROP`/`CREATE DATABASE`, que el
 `conftest` conserva las tres piezas del aislamiento transaccional, que los
 archivos llevan su marcador, que los nombres describen el resultado esperado, que
-no se depende de la fecha actual, y que la colección de Postman sigue cubriendo
-ambos flujos con aserciones.
+y que no se depende de la fecha actual. (La regla 4, que vigilaba la colección
+propia de Postman, se retiró junto con la colección: decisión L59.)
 
 No lleva el marcador `integration` y no toca la base: sigue protegiendo el
 repositorio aunque no haya Docker levantado.
@@ -596,7 +596,8 @@ pueden ver, por buenas que sean:
    jerarquía plan → día → tiempo de comida → receta y volver a reconstruirla.
 2. **La traducción de errores.** Que `exception_handlers.py` convierte cada
    excepción de dominio en el status HTTP y el `codigo` del cuerpo
-   `{codigo, mensaje}` que promete el README (404 / 409 / 400; nunca 422).
+   `{codigo, mensaje}` que promete el README (400 / 409; 404 solo para un path que
+   no existe; nunca 422).
 3. **El `commit` y el `rollback`.** Que tras un error no queda nada escrito.
 
 ### 10.2 Los dos flujos
@@ -606,21 +607,25 @@ uno solo y largo, deliberadamente: partirlo rompería lo que se quiere demostrar
 que es que el estado sobrevive de una petición a la siguiente.
 
 ```
-POST   /planes                                             → 201  (guarda plan_id; nace con 15 días)
-POST   /planes/{id}/dias/1/tiempos           {tipo: DESAYUNO}  → 204
-POST   /planes/{id}/dias/1/tiempos/DESAYUNO/recetas  {...}     → 204
+POST   /planes                                             → 200  (guarda plan_id; nace con 15 días)
+POST   /planes/{id}/dias/1/tiempos           {tipo: DESAYUNO}  → 200  el plan
+POST   /planes/{id}/dias/1/tiempos/DESAYUNO/recetas  {...}     → 200  el plan
 GET    /planes/{id}                                        → 200  jerarquía completa
-PATCH  /planes/{id}/recomendacion                          → 204  + GET lo confirma
-PATCH  /planes/{id}/estado          {nuevo_estado: FINALIZADO} → 204  + GET lo confirma
+PATCH  /planes/{id}/recomendacion                          → 200  el plan + GET lo confirma
+PATCH  /planes/{id}/estado           {nuevoEstado: FINALIZADO} → 200  el plan + GET lo confirma
 ```
+
+Toda escritura responde 200 con el plan tal como lo devuelve su GET (S27, nunca
+201 ni 204), y los cuerpos van en camelCase; `test_respuestas_api.py` compara
+cada escritura con su GET.
 
 **Flujo incorrecto** (`test_planes_api_flujo_incorrecto.py`). Cada test viola una
 regla y comprueba el status y el `codigo` devueltos:
 
 | Escenario | Respuesta |
 |---|---|
-| Obtener un plan inexistente | 404 `PLAN_NO_ENCONTRADO` |
-| Agregar un tiempo de comida a un plan inexistente | 404 `PLAN_NO_ENCONTRADO` |
+| Obtener un plan inexistente | 400 `PLAN_NO_ENCONTRADO` |
+| Agregar un tiempo de comida a un plan inexistente | 400 `PLAN_NO_ENCONTRADO` |
 | `POST /planes/{id}/dias` (ya no existe, S18) | 404 `RECURSO_NO_ENCONTRADO` |
 | Agregar un tiempo de comida duplicado | 409 `TIEMPO_COMIDA_DUPLICADO` |
 | Agregar una receta con nombre duplicado en mayúsculas | 409 `RECETA_DUPLICADA` |
@@ -629,7 +634,7 @@ regla y comprueba el status y el `codigo` devueltos:
 | Operar sobre el día 16 de un plan de 15 días | 400 `DIA_FUERA_DE_DURACION` |
 | Crear un plan de 20 días | 400 `VALOR_INVALIDO` |
 | Crear un plan con la recomendación vacía | 400 `VALOR_INVALIDO` |
-| Crear un plan sin `paciente_id` | 400 `SOLICITUD_INVALIDA` |
+| Crear un plan sin `pacienteId` | 400 `SOLICITUD_INVALIDA` |
 | Usar un tiempo de comida `BRUNCH` | 400 `SOLICITUD_INVALIDA` |
 
 > **La regla del camino de error, versión integrada.** En las unitarias, cada
@@ -735,35 +740,13 @@ docker exec plan_nutricional_db psql -U postgres -d db_plan_nutricional -t -c "S
 
 El conteo es idéntico antes y después, por muchas veces que se repita.
 
-### 10.5 Los mismos flujos en Postman
+### 10.5 Postman
 
-En `postman/` está la colección equivalente, para ejecutar las pruebas contra la
-API levantada de verdad:
-
-```bash
-docker compose -f ms-plan-nutricional-docker-compose.yml up -d
-uv run fastapi dev main.py          # en otra terminal
-
-newman run postman/ms-plan-nutricional.postman_collection.json \
-       -e postman/ms-plan-nutricional.postman_environment.json
-```
-
-También se importa directamente en Postman (**Import** → los dos archivos) y se
-ejecuta con el *Collection Runner*. Tiene las mismas dos carpetas —
-`01 — Flujo correcto` y `02 — Flujo incorrecto` — con 34 aserciones `pm.test`.
-Las peticiones de la carpeta 01 son dependientes entre sí (la primera guarda
-`plan_id` en una variable de colección), así que hay que ejecutarlas **en orden**.
-
-> **Diferencia importante con pytest.** Postman habla con la API por la red, así
-> que no puede envolver nada en una transacción: **sus peticiones sí escriben** en
-> `db_plan_nutricional`. Es el precio de probar el servicio tal como está
-> desplegado. Cada corrida genera un `paciente_id` nuevo con `{{$guid}}`, de modo
-> que la colección se puede repetir sin chocar consigo misma; si quieres dejar la
-> base como estaba, bórralos después:
->
-> ```powershell
-> docker exec plan_nutricional_db psql -U postgres -d db_plan_nutricional -c "TRUNCATE planes_nutricionales CASCADE;"
-> ```
+La colección propia del servicio se retiró (commit `41b6971`, decisión L59 del
+plan de adecuación). El flujo de plan nutricional contra el sistema levantado lo
+prueba la colección común
+`ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
+a través del gateway.
 
 ## 11. Contract testing con Pact
 
@@ -793,8 +776,10 @@ si todo cumple, los dos servicios son compatibles.
 app-paciente ────────────▶ ms-plan-nutricional     ✅ verificado en este repo
   GET /planes/{id}            → 200 (plan con días, tiempos y recetas)
   GET /planes/paciente/{id}   → 200 (lista de planes)
-  GET /planes/{id}            → 404 (plan inexistente)
+  GET /planes/{id}            → 400 {codigo: PLAN_NO_ENCONTRADO, mensaje} (plan inexistente)
 ```
+
+Los cuerpos del pact van en camelCase, como la API (S27).
 
 - **`app-paciente`** es un consumer simulado: la app móvil del paciente (HU-18).
   Su cliente, `ClientePlanes`, vive en `tests/contract/consumer/cliente_planes.py`.
@@ -834,7 +819,7 @@ Verifying a pact between app-paciente and ms-plan-nutricional
       includes headers "Content-Type" with value "application/json" (OK)
       has a matching body (OK)
   una petición para obtener un plan existente ...                      (OK)
-  una petición para obtener un plan que no existe  → 404 ...           (OK)
+  una petición para obtener un plan que no existe  → 400 ...           (OK)
 ```
 
 **Prueba negativa.** Si el consumer pasa a esperar `estado_plan` en vez de

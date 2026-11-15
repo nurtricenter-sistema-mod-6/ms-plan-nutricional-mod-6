@@ -75,7 +75,7 @@ await self._repo.guardar(plan)
 
 **Unidad de trabajo por request**: `get_db_session` hace `commit` al salir y `rollback` si hay excepción.
 
-**Errores → HTTP (S19)**: `register_exception_handlers(app)` instala el pipeline común del sistema (mismo patrón que ms-catering): todo error responde `{"codigo": "...", "mensaje": "..."}`. Cada excepción de dominio declara su `codigo` y `STATUS_POR_CODIGO` decide el status: 404 para `*NoEncontrado*`, 409 para `*Duplicado*` / `PlanNoModificable` / `TransicionEstadoInvalida` / `RecetaCatalogoInactiva`, y **400** para `*FueraDeDuracion*`, el `ValueError` de los VO (`VALOR_INVALIDO`) y la validación de Pydantic (`SOLICITUD_INVALIDA`). **No se usa 422** (guía raíz §7). Base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE`; bug → 500 `ERROR_INTERNO` con mensaje fijo. Si añades una excepción de dominio, dale un `codigo` y exportala en `domain/exceptions/__init__.py`: hay un test que exige su manejador.
+**Errores → HTTP (S19, S27)**: `register_exception_handlers(app)` instala el pipeline común del sistema (mismo patrón que ms-catering): todo error responde `{"codigo": "...", "mensaje": "..."}`, y los códigos y mensajes genéricos salen del catálogo común D2.1 (`presentation/api/errores_genericos.py`). Cada excepción de dominio declara su `codigo` y `STATUS_POR_CODIGO` decide el status: 409 para `*Duplicado*` / `PlanNoModificable` / `TransicionEstadoInvalida` / `RecetaCatalogoInactiva`, y **400** para todo lo demás, incluido el **recurso inexistente** `*NoEncontrado*` (D2: el 404 queda solo para un path que no existe, `RECURSO_NO_ENCONTRADO`, también con barra final). UUID mal formado en la ruta o la query, o `paciente_id` en ceros → 400 `ID_INVALIDO`; cuerpo o parámetro inválido → 400 `SOLICITUD_INVALIDA` nombrando el campo en camelCase (nunca el texto de Pydantic); `ValueError` de un VO → 400 `VALOR_INVALIDO` con mensaje fijo; valor que la base rechaza → 400 `DATO_FUERA_DE_RANGO`; 413/415 (`limites.py`); integridad → 409 `CONFLICTO_DE_DATOS`. 401 `NO_AUTENTICADO` y 403 `ACCESO_DENEGADO` llevan siempre el mensaje fijo del catálogo. **No se usa 422** (guía raíz §7). Base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE`; bug → 500 `ERROR_INTERNO` con mensaje fijo. **Todo éxito es 200 con JSON** (nunca 201 ni 204): las escrituras devuelven el agregado padre como su GET. **HTTP en camelCase**; los eventos de integración siguen en snake_case (M7). Si añades una excepción de dominio, dale un `codigo` y exportala en `domain/exceptions/__init__.py`: hay un test que exige su manejador.
 
 ## Invariantes de negocio que conviene saber de memoria
 
@@ -116,9 +116,9 @@ Antes de escribir cualquier test, carga la skill correspondiente: `testing-plan-
 
 Prohibido en `tests/unit/`: doblar `AsyncSession`, simular resultados de SQLAlchemy, levantar un cliente HTTP.
 
-**Reglas duras de `tests/integration/`**: cero mocks; ningún test asume BD vacía; nada de `TRUNCATE`/`DELETE`/`DROP`; el aislamiento es una transacción reversible con `join_transaction_mode="create_savepoint"` sobre la fixture `cliente`. `tests/integration/test_convenciones_del_entorno.py` es un **guardián** de 13 tests que verifica todo esto por análisis estático — nunca lo relajes para que pase un test tuyo.
+**Reglas duras de `tests/integration/`**: cero mocks; ningún test asume BD vacía; nada de `TRUNCATE`/`DELETE`/`DROP`; el aislamiento es una transacción reversible con `join_transaction_mode="create_savepoint"` sobre la fixture `cliente`. `tests/integration/test_convenciones_del_entorno.py` es un **guardián** de 10 tests que verifica todo esto por análisis estático — nunca lo relajes para que pase un test tuyo.
 
-Si cambias un endpoint, actualiza también `postman/ms-plan-nutricional.postman_collection.json`.
+Si cambias un endpoint, actualiza el contrato Pact si lo consume otro servicio y las peticiones de plan nutricional de `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` (la colección propia del servicio se retiró, decisión L59).
 
 ## Restricciones
 

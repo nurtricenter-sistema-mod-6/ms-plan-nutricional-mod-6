@@ -82,6 +82,5 @@ corrido pytest no es aceptable.
   carpeta equivocada: pásalo al `integration-test-writer`.
 - No bajes el umbral `fail_under = 80` de `pyproject.toml` para que pase la
   suite. Si la cobertura cae, faltan tests.
-- No toques `tests/integration/` ni la colección de `postman/`: son del
-  `integration-test-writer`.
+- No toques `tests/integration/`: es del `integration-test-writer`.
 - No añadas `# pragma: no cover` para esquivar cobertura.

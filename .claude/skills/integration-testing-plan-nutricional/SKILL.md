@@ -1,12 +1,12 @@
 ---
 name: integration-testing-plan-nutricional
-description: Convenciones de pruebas de integración de ms-plan-nutricional — cliente httpx sobre la app FastAPI real, aislamiento por transacción reversible sobre PostgreSQL, mapeo de errores de dominio a HTTP y sincronización con la colección Postman. Úsala al escribir, revisar o depurar cualquier test de tests/integration/ o la colección de postman/.
+description: Convenciones de pruebas de integración de ms-plan-nutricional — cliente httpx sobre la app FastAPI real, aislamiento por transacción reversible sobre PostgreSQL, mapeo de errores de dominio a HTTP y respuestas S27 (200 con JSON, camelCase). Úsala al escribir, revisar o depurar cualquier test de tests/integration/.
 ---
 
 # Convenciones de pruebas de integración — ms-plan-nutricional
 
 Complemento de la skill `testing-plan-nutricional`, que cubre las **unitarias**.
-Aquí solo se trata `tests/integration/` y `postman/`.
+Aquí solo se trata `tests/integration/`.
 
 ## 1. Qué es una prueba de integración en este proyecto
 
@@ -96,7 +96,7 @@ async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cli
 
     # El equivalente integrado de `guardar.assert_not_awaited()`
     plan = (await cliente.get(f"/planes/{plan_id}")).json()
-    assert len(plan["dias"][0]["tiempos_comida"]) == 1
+    assert len(plan["dias"][0]["tiemposComida"]) == 1
 ```
 
 Dos reglas propias de esta carpeta:
@@ -109,9 +109,15 @@ Dos reglas propias de esta carpeta:
    `plan_repo_mock.guardar.assert_not_awaited()`, pero aquí prueba de verdad que
    el `rollback` funciona.
 
-Los endpoints de mutación devuelven **204 sin cuerpo**, así que el estado
-resultante siempre se verifica con un `GET` posterior. Eso es una ventaja: obliga
-a comprobar lo que quedó en la base, no lo que devolvió el handler.
+Todo éxito es **200 con cuerpo JSON** (S27, nunca 201 ni 204): las creaciones y
+las escrituras devuelven el agregado padre (plan, receta de catálogo o plantilla)
+igual que su GET, y `test_respuestas_api.py` lo compara. Aun así, el estado
+resultante se verifica con un `GET` posterior: obliga a comprobar lo que quedó en
+la base, no solo lo que devolvió el handler.
+
+Los cuerpos HTTP van en **camelCase** de entrada y de salida (`pacienteId`,
+`fechaInicio`, `tiemposComida`, `recetaCatalogoId`…). Un cuerpo en snake_case se
+rechaza con 400 `SOLICITUD_INVALIDA`. Los parámetros de ruta y de query no cambian.
 
 ## 4. Dónde va cada cosa
 
@@ -119,8 +125,9 @@ a comprobar lo que quedó en la base, no lo que devolvió el handler.
 |---|---|
 | `tests/integration/conftest.py` | `url_bd`, `comprobar_bd`, `motor_test`, `cliente` |
 | `tests/integration/test_planes_api_flujo_correcto.py` | camino feliz + helper `cuerpo_plan()` |
-| `tests/integration/test_planes_api_flujo_incorrecto.py` | 404 / 409 / 400 + helper `_crear_plan()` |
+| `tests/integration/test_planes_api_flujo_incorrecto.py` | 400 / 409 + helper `_crear_plan()` |
 | `tests/integration/test_errores_y_seguridad.py` | S19 (ningún 500), 401/403, pertenencia, 503 y `/health` |
+| `tests/integration/test_respuestas_api.py` | S27: cada escritura responde 200 con el recurso igual que su GET |
 | `tests/integration/test_auditoria_api.py` | S23: fechas de auditoría con `-04:00` |
 | `tests/integration/test_consumidor_inbox.py` | M5: inbox y efecto en una sola transacción |
 | `tests/integration/test_convenciones_del_entorno.py` | guardián automático de estas reglas |
@@ -138,21 +145,30 @@ Todo cuerpo de error es `{"codigo": "...", "mensaje": "..."}` (S19). No hay 422.
 
 | Situación | Status | `codigo` |
 |---|---|---|
-| `*NoEncontrado*` / `*NoEncontrada*` | 404 | `PLAN_NO_ENCONTRADO`, `DIA_NO_ENCONTRADO`, … |
+| `*NoEncontrado*` / `*NoEncontrada*` (D2: un id que no existe es 400) | 400 | `PLAN_NO_ENCONTRADO`, `DIA_NO_ENCONTRADO`, … |
+| UUID mal formado en ruta o query · `paciente_id` en ceros | 400 | `ID_INVALIDO` |
 | `PlanNoModificableError` | 409 | `PLAN_NO_MODIFICABLE` |
 | `TransicionEstadoInvalidaError` | 409 | `TRANSICION_ESTADO_INVALIDA` |
 | `*Duplicado*` / `*Duplicada*` | 409 | `TIEMPO_COMIDA_DUPLICADO`, `RECETA_DUPLICADA`, `RECETA_CATALOGO_DUPLICADA`, `PLANTILLA_DUPLICADA` |
 | `RecetaCatalogoInactivaError` | 409 | `RECETA_CATALOGO_INACTIVA` |
 | `*FueraDeDuracion*` | 400 | `DIA_FUERA_DE_DURACION` |
-| Cualquier otro `ValueError` de dominio | 400 | `VALOR_INVALIDO` |
+| Cualquier otro `ValueError` de dominio | 400 | `VALOR_INVALIDO` (mensaje fijo) |
 | Cuerpo o parámetro inválido (Pydantic) | 400 | `SOLICITUD_INVALIDA` |
-| Sin token / rol o recurso ajeno | 401 / 403 | `NO_AUTENTICADO` / `ACCESO_DENEGADO` |
+| Valor que la base rechaza (SQLSTATE 22, p. ej. carácter NUL) | 400 | `DATO_FUERA_DE_RANGO` |
+| Sin token / rol o recurso ajeno | 401 / 403 | `NO_AUTENTICADO` / `ACCESO_DENEGADO` (mensaje fijo) |
+| Path inexistente (también con barra final) | 404 | `RECURSO_NO_ENCONTRADO` |
+| Cuerpo > 1 MiB / cuerpo que no es JSON | 413 / 415 | `SOLICITUD_DEMASIADO_GRANDE` / `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
+| Violación de integridad | 409 | `CONFLICTO_DE_DATOS` |
 
-El mensaje de un 400 de validación nombra el campo, así que se comprueba así:
+Los mensajes genéricos son los de `presentation/api/errores_genericos.py` (D2.1).
+El mensaje de un 400 de validación nombra el campo **en camelCase** y nunca
+incluye el texto de Pydantic, así que se comprueba así:
 
 ```python
-assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
-assert "paciente_id" in respuesta.json()["mensaje"]
+assert respuesta.json() == {
+    "codigo": "SOLICITUD_INVALIDA",
+    "mensaje": "El campo 'pacienteId' no tiene un valor válido.",
+}
 ```
 
 ## 6. Comandos
@@ -180,7 +196,7 @@ suite de quien no tiene Docker arriba.**
 `tests/integration/test_convenciones_del_entorno.py` comprueba automáticamente
 las reglas de esta skill: que no haya mocks, que nadie borre datos, que el
 `conftest` conserve el aislamiento transaccional, que los nombres sean
-descriptivos y que la colección de Postman siga cubriendo ambos flujos.
+descriptivos.
 
 ```powershell
 uv run pytest tests/integration/test_convenciones_del_entorno.py -v
@@ -201,26 +217,12 @@ uv run pytest tests/integration -q
 docker exec plan_nutricional_db psql -U postgres -d db_plan_nutricional -t -c "SELECT count(*) FROM planes_nutricionales;"
 ```
 
-## 7. La colección de Postman
+## 7. Postman
 
-`postman/ms-plan-nutricional.postman_collection.json` cubre los mismos flujos con
-`pm.test`, para ejecutarlos contra la API levantada de verdad:
-
-```bash
-uv run fastapi dev main.py
-newman run postman/ms-plan-nutricional.postman_collection.json \
-       -e postman/ms-plan-nutricional.postman_environment.json
-```
-
-- Dos carpetas: `01 — Flujo correcto` (peticiones **dependientes**, se ejecutan en
-  orden; la primera guarda `plan_id` en una variable de colección) y
-  `02 — Flujo incorrecto`.
-- Cada corrida genera un `paciente_id` nuevo con `{{$guid}}` para ser repetible.
-- **Postman sí escribe en la base**: va por la red y no puede envolverse en una
-  transacción. Es el precio de probar el servicio tal como está desplegado.
-
-**Si cambias un endpoint, actualiza los dos sitios**: los tests de pytest y la
-colección. Un endpoint cubierto solo en uno de los dos es deuda.
+La colección propia del servicio se retiró (decisión L59). El flujo contra el
+sistema levantado lo cubre la colección común
+`ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
+a través del gateway; queda fuera del alcance de esta skill.
 
 ## 8. Errores frecuentes
 
@@ -232,8 +234,10 @@ colección. Un endpoint cubierto solo en uno de los dos es deuda.
   datos reales del compañero. El rollback ya limpia.
 - **Verificar solo el status** y no el `codigo` → deja pasar el error
   equivocado con el mismo status.
-- **Olvidar que el `PATCH`/`POST` devuelve 204** → no intentes leer JSON de la
-  respuesta; verifica con un `GET`.
+- **Esperar 201 o 204** → todo `POST`/`PATCH`/`DELETE` exitoso responde 200 con
+  el recurso como su GET; compruébalo y verifica además con un `GET`.
+- **Mandar el cuerpo en snake_case** → responde 400 `SOLICITUD_INVALIDA`; los
+  cuerpos HTTP van en camelCase.
 - **Reutilizar el `engine` de `database.py`** → es el de la app, con su propio
   pool. Usa la fixture `motor_test`.
 - **`TestClient` síncrono** → el proyecto es async: `httpx.AsyncClient` con

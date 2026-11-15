@@ -39,7 +39,8 @@ que quieres comprobar es un 409 por día duplicado, eso es integración, no cont
    estado usado contra nuestro provider tiene handler en `HANDLERS` de
    `tests/contract/provider/app_provider.py`.
 2. **Cada relación tiene al menos 2 interacciones**, incluyendo al menos un camino
-   de error (404) además del camino feliz.
+   de error (un recurso inexistente es 400 `{codigo, mensaje}`, D2) además del
+   camino feliz. Los cuerpos HTTP van en camelCase (S27).
 3. **Usa matchers** (`match.uuid`, `match.integer`, `match.string`, `match.regex`,
    `match.each_like`, `match.date(..., "%Y-%m-%d")`). Nunca exijas un id o una fecha
    literales. Los `Decimal` de la API salen como **cadena**: usa `match.regex` con

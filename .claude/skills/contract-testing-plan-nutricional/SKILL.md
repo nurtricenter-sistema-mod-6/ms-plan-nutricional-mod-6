@@ -33,8 +33,11 @@ Complementa `testing-plan-nutricional` (unitarias) e
 app-paciente ────────────▶ ms-plan-nutricional     pacts/app-paciente-ms-plan-nutricional.json
   (ClientePlanes)            GET /planes/{id}               ✅ verificado aquí
                              GET /planes/paciente/{id}
-                             GET /planes/{id} → 404
+                             GET /planes/{id} → 400 {codigo: PLAN_NO_ENCONTRADO, mensaje}
 ```
+
+Los cuerpos HTTP del pact van en **camelCase** (`pacienteId`, `fechaInicio`,
+`tiemposComida`…), como la API (S27). Un plan inexistente es **400**, no 404 (D2).
 
 ms-plan-nutricional no tiene pacts de consumidor hacia otros servicios. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
 

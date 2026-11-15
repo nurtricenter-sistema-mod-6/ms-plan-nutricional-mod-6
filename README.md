@@ -259,10 +259,11 @@ classDiagram
 
 | Excepción | HTTP | Situación |
 |---|---|---|
-| `PlanNoEncontradoError` | 404 | No existe un plan con el ID indicado |
-| `DiaNoEncontradoError` / `TiempoComidaNoEncontradoError` / `RecetaNoEncontradaError` | 404 | El día/tiempo/receta no existe dentro del plan |
-| `RecetaCatalogoNoEncontradaError` | 404 | No existe la receta de catálogo indicada |
-| `PlantillaNoEncontradaError` / `PlantillaDiaNoEncontradoError` / `PlantillaTiempoComidaNoEncontradoError` / `PlantillaRecetaNoEncontradaError` | 404 | El recurso de plantilla indicado no existe |
+| `PlanNoEncontradoError` | 400 | No existe un plan con el ID indicado (D2: un id que no existe es 400) |
+| `DiaNoEncontradoError` / `TiempoComidaNoEncontradoError` / `RecetaNoEncontradaError` | 400 | El día/tiempo/receta no existe dentro del plan |
+| `RecetaCatalogoNoEncontradaError` | 400 | No existe la receta de catálogo indicada |
+| `PlantillaNoEncontradaError` / `PlantillaDiaNoEncontradoError` / `PlantillaTiempoComidaNoEncontradoError` / `PlantillaRecetaNoEncontradaError` | 400 | El recurso de plantilla indicado no existe |
+| `IdInvalidoError` | 400 | `paciente_id` en ceros (`ID_INVALIDO`, campo `pacienteId`) |
 | `PlanNoModificableError` | 409 | El plan no está `ACTIVO` |
 | `TransicionEstadoInvalidaError` | 409 | Cambio de estado no permitido |
 | `TiempoComidaDuplicadoError` / `RecetaDuplicadaError` | 409 | Ya existe ese tiempo/receta en el plan |
@@ -321,22 +322,50 @@ rol `paciente`, el claim `paciente_id` decide la pertenencia (sin ese claim, 403
 | GET / POST / PATCH | `/catalogo-recetas/**` | admin, nutricionista | — |
 | GET / POST / DELETE | `/plantillas/**` | admin, nutricionista | — |
 
+### Respuestas (S27)
+
+- Todo éxito responde **200 con cuerpo JSON** (nunca 201 ni 204). Las creaciones
+  (`POST /planes`, `POST /planes/desde-plantilla`, `POST /catalogo-recetas`, `POST /plantillas`)
+  y las escrituras que antes respondían 204 devuelven el agregado padre (plan, receta de
+  catálogo o plantilla) igual que su GET; `tests/integration/test_respuestas_api.py` compara cada
+  escritura con su GET.
+- Los nombres JSON de HTTP son **camelCase** de entrada y de salida (`pacienteId`, `fechaInicio`,
+  `fechaFin`, `duracionDias`, `recomendacionTexto`, `nuevoEstado`, `numeroDia`, `tiemposComida`,
+  `recetaCatalogoId`, `plantillaId`, `fechaCreacion`, `fechaModificacion`…); un cuerpo en
+  snake_case se rechaza con 400 `SOLICITUD_INVALIDA`, que nombra el campo en camelCase. Los
+  parámetros de ruta y de query no cambian. Los eventos de integración siguen en snake_case (M7).
+- `GET /health` es anónimo y responde 200 o 503 con
+  `{"estado": "DISPONIBLE"|"NO_DISPONIBLE", "componentes": [{"nombre": "baseDeDatos", "estado": …}, {"nombre": "broker", "estado": …}]}`
+  (H2); el componente `broker` aparece solo si `RABBITMQ_URL` está configurado.
+- Un path con barra final (`/planes/`) responde 404 `RECURSO_NO_ENCONTRADO` en JSON, sin
+  redirección 307.
+
 ### Errores (S19)
 
 Todo error responde `{"codigo": "...", "mensaje": "..."}`. Ya no hay 422:
 
 | Caso | HTTP | `codigo` |
 |---|---|---|
-| Regla de negocio (`DIA_FUERA_DE_DURACION`, `PLANTILLA_DIA_FUERA_DE_DURACION`) o valor de un VO (`VALOR_INVALIDO`) | 400 | el de la regla |
-| Cuerpo o parámetro inválido, texto más largo que su columna, número que no cabe | 400 | `SOLICITUD_INVALIDA` |
-| Recurso inexistente (`PLAN_NO_ENCONTRADO`, `RECETA_CATALOGO_NO_ENCONTRADA`, …) | 404 | el del recurso; ruta inexistente: `RECURSO_NO_ENCONTRADO` |
+| Regla de negocio (`DIA_FUERA_DE_DURACION`, `PLANTILLA_DIA_FUERA_DE_DURACION`, `FECHA_INICIO_FUERA_DE_RANGO`) | 400 | el de la regla |
+| Recurso inexistente (`PLAN_NO_ENCONTRADO`, `DIA_NO_ENCONTRADO`, `TIEMPO_COMIDA_NO_ENCONTRADO`, `RECETA_NO_ENCONTRADA`, `RECETA_CATALOGO_NO_ENCONTRADA`, `PLANTILLA_*_NO_ENCONTRADO/A`; D2: un id que no existe es 400) | 400 | el del recurso |
+| UUID mal formado en la ruta o la query · `paciente_id` en ceros (`IdInvalidoError`) | 400 | `ID_INVALIDO` («El identificador '{campo}' no tiene un formato válido.», campo en camelCase) |
+| Cuerpo o parámetro inválido, texto más largo que su columna, número que no cabe | 400 | `SOLICITUD_INVALIDA` («El campo '{campo}' no tiene un valor válido.», campo en camelCase; «La solicitud no es válida.» si no hay campo) |
+| `ValueError` de un objeto de valor | 400 | `VALOR_INVALIDO` (mensaje fijo «Un valor de la solicitud no es válido.») |
+| Valor que la base rechaza (SQLSTATE 22, p. ej. carácter NUL) | 400 | `DATO_FUERA_DE_RANGO` |
+| Sin token / token inválido o vencido | 401 | `NO_AUTENTICADO` (mensaje fijo del catálogo) |
+| Rol insuficiente · `rol` que es una lista · paciente sin claim `paciente_id` · recurso de otro paciente | 403 | `ACCESO_DENEGADO` (mensaje fijo del catálogo; el motivo solo va al log) |
+| Path inexistente (también con barra final) / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
 | Conflicto (`PLAN_NO_MODIFICABLE`, `TRANSICION_ESTADO_INVALIDA`, `*_DUPLICADO/A`, `RECETA_CATALOGO_INACTIVA`) | 409 | el del conflicto |
 | Nombre repetido en el catálogo o en las plantillas | 409 | `RECETA_CATALOGO_DUPLICADA`, `PLANTILLA_DUPLICADA` |
 | Restricción de la base no prevista | 409 | `CONFLICTO_DE_DATOS` |
-| Sin token / token inválido | 401 | `NO_AUTENTICADO` |
-| Rol insuficiente o recurso de otro paciente | 403 | `ACCESO_DENEGADO` |
+| Cuerpo mayor que 1 MiB (`MAX_TAMANO_SOLICITUD_BYTES`) / cuerpo que no es JSON | 413 / 415 | `SOLICITUD_DEMASIADO_GRANDE` / `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
 | Base de datos o broker inalcanzable | 503 | `SERVICIO_NO_DISPONIBLE` |
 | Bug del servidor | 500 | `ERROR_INTERNO` (mensaje fijo, sin detalles) |
+
+Los códigos y mensajes genéricos son los del catálogo común de `REGLAS-MINIMAS.md` §2.2 (D2.1),
+en `presentation/api/errores_genericos.py`; el límite de tamaño y el tipo de contenido los aplica
+el middleware `presentation/api/limites.py`. No hay concurrencia optimista (ninguna columna de
+versión), así que `CONFLICTO_DE_CONCURRENCIA` no aplica.
 
 Antes de S19 había 500 reales: nombre repetido en el catálogo o en una plantilla (restricción
 única de la base), textos más largos que su columna y necesidades que desbordaban `NUMERIC(10,2)`.
@@ -377,8 +406,9 @@ El inbox (`eventos_procesados`) se guarda en la misma transacción que el efecto
 ### Health (H2)
 
 `GET /health` comprueba la base (`SELECT 1`) y, si `RABBITMQ_URL` está configurado, abre y cierra
-una conexión con el broker. Si cualquiera de los dos falla, responde 503
-`SERVICIO_NO_DISPONIBLE`. Sin `RABBITMQ_URL` (desarrollo local) solo se comprueba la base,
+una conexión con el broker. Responde 200 con `"estado": "DISPONIBLE"` o, si cualquiera de los
+dos falla, 503 con `"estado": "NO_DISPONIBLE"`, y en `componentes` el estado de `baseDeDatos` y
+`broker` (formato en «Respuestas (S27)»). Sin `RABBITMQ_URL` (desarrollo local) solo se comprueba la base,
 porque entonces el servicio tampoco usa el broker.
 
 ---
@@ -519,9 +549,10 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 |---|---|
 | Capa unitaria (sin I/O) | 388 tests — dominio, casos de uso con **mocks** de los repositorios (`AsyncMock(spec=...)`), mappers, pipeline de errores, seguridad, consumidor (M2/M3), auditoría, reloj y mapeo ORM |
 | Integración (API + BD) | 66 tests — `httpx.AsyncClient` contra la app FastAPI real y PostgreSQL, **sin mocks**: flujos de planes, errores y seguridad, auditoría e inbox del consumidor |
-| Entorno de pruebas | 13 tests que validan las reglas del propio entorno de integración (ver `tests/README.md` §9) |
+| Entorno de pruebas | 10 tests que validan las reglas del propio entorno de integración (ver `tests/README.md` §9) |
 | Contratos (Pact) | 3 interacciones consumer en 1 relación · 1 verificación de provider · 12 tests del guardián |
-| **Cobertura de la capa unitaria** | **81 %** de todo el microservicio, sin base de datos (medición de P6) |
+| **Cobertura de la capa unitaria** | **81,81 %** de todo el microservicio, sin base de datos (medición oficial) |
+| Suite completa | 537 tests en verde, 0 fallos, con PostgreSQL levantado |
 | Cobertura de la suite completa | 89 %, con PostgreSQL levantado |
 
 `pyproject.toml` fija `fail_under = 80`: la suite falla si la cobertura cae por
@@ -550,16 +581,10 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d
 uv run pytest tests/integration -v
 ```
 
-**Los mismos flujos en Postman.** En `postman/` está la colección equivalente
-(55 aserciones `pm.test`; firma sus propios tokens de desarrollo), para ejecutarla contra la API levantada. A diferencia
-de pytest, estas peticiones **sí escriben** en la base, porque van por la red:
-
-```bash
-uv run fastapi dev main.py          # en otra terminal
-
-newman run postman/ms-plan-nutricional.postman_collection.json \
-       -e postman/ms-plan-nutricional.postman_environment.json
-```
+**Postman.** La colección propia del servicio se retiró (commit `41b6971`, decisión L59 del
+plan de adecuación). El flujo de plan nutricional contra el sistema levantado lo prueba la
+colección común `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
+a través del gateway.
 
 **Entorno de pruebas asistido por IA.** El repositorio incluye dos subagentes
 especializados —`test-writer` (unitarias) e `integration-test-writer` (API y
@@ -576,7 +601,7 @@ testing con `pact-python` v3, en los dos roles:
 
 | Relación | Rol de este servicio | Interacciones | Estado |
 |---|---|---|---|
-| `app-paciente` → `ms-plan-nutricional` | **Provider** | `GET /planes/{id}` (200 y 404), `GET /planes/paciente/{id}` | ✅ Verificado contra la API real + PostgreSQL (con rollback) |
+| `app-paciente` → `ms-plan-nutricional` | **Provider** | `GET /planes/{id}` (200 y 400 `PLAN_NO_ENCONTRADO`), `GET /planes/paciente/{id}` | ✅ Verificado contra la API real + PostgreSQL (con rollback) |
 
 ```bash
 uv run pytest tests/contract/consumer -v    # genera pacts/*.json
@@ -601,10 +626,10 @@ pruebas de integración y los hallazgos.
 | Capa de Dominio (AR, Entidades, VOs, Excepciones) | Completo — incluye `PlanNutricional`, `RecetaCatalogo` y `PlantillaPlan` |
 | Interfaces de Repositorio y Gateway | Completo |
 | Capa de Aplicación (casos de uso, queries) | Completo |
-| Pruebas unitarias | 388 tests · `pytest` + `unittest.mock` · **81 % de cobertura**, umbral `fail_under = 80` |
-| Pruebas de integración | 66 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` + colección Postman |
+| Pruebas unitarias | 388 tests · `pytest` + `unittest.mock` · **81,81 % de cobertura**, umbral `fail_under = 80` |
+| Pruebas de integración | 66 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` |
 | Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
-| Entorno de pruebas para IA | 3 subagentes (`test-writer`, `integration-test-writer`, `pact-writer`) + 3 skills + 2 guardianes automáticos (13 + 12 tests) |
+| Entorno de pruebas para IA | 3 subagentes (`test-writer`, `integration-test-writer`, `pact-writer`) + 3 skills + 2 guardianes automáticos (10 + 12 tests) |
 | API REST (FastAPI, endpoints, schemas) | Completo — `/planes`, `/catalogo-recetas`, `/plantillas` |
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
 | Mensajería | Outbox + relay, consumidor con inbox, DLX `nurtricenter.events.dlx` y cola `.dlq` (M2/M3) |
@@ -623,4 +648,4 @@ pruebas de integración y los hallazgos.
 | Validación | Pydantic v2 |
 | Contenedores | Docker + Docker Compose |
 | Dependencias | `uv` con `pyproject.toml` |
-| Pruebas | pytest + pytest-asyncio + pytest-cov · mocks con `unittest.mock.AsyncMock` · integración con `httpx.AsyncClient` y Postman/newman |
+| Pruebas | pytest + pytest-asyncio + pytest-cov · mocks con `unittest.mock.AsyncMock` · integración con `httpx.AsyncClient` |
