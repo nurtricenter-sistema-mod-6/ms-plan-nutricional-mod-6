@@ -1,0 +1,3 @@
+[submodule "luis/Repo-ms-plan-nutricional"]
+	path = luis/Repo-ms-plan-nutricional
+	url = https://github.com/luishumbertonavarro/ms-plan-nutricional.git
