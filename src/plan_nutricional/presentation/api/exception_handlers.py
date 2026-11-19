@@ -62,6 +62,37 @@ STATUS_POR_CODIGO: dict[str, int] = {
     # 400 explícitos (reglas de negocio): DIA_FUERA_DE_DURACION, PLANTILLA_DIA_FUERA_DE_DURACION.
 }
 
+# Índices de la base que respaldan una regla de negocio → (`codigo`, mensaje fijo). Los frena
+# una carrera que el dominio no vio; el cliente recibe el mismo código que la regla (D2.1, igual
+# que INC-34 en ms-catering). Los nombres son los de `bd-ms-plan-nutricional.sql`.
+# `uq_plan_dias_plan_numero` no figura: los días del plan nacen fijos (S18) y no tienen código.
+_ERRORES_POR_RESTRICCION: dict[str, tuple[str, str]] = {
+    "uq_catalogo_recetas_nombre": (
+        "RECETA_CATALOGO_DUPLICADA",
+        "Ya existe una receta de catálogo con ese nombre.",
+    ),
+    "uq_plantillas_planes_nombre": (
+        "PLANTILLA_DUPLICADA",
+        "Ya existe una plantilla de plan con ese nombre.",
+    ),
+    "uq_tiempos_comida_dia_tipo": (
+        "TIEMPO_COMIDA_DUPLICADO",
+        "El día ya tiene un tiempo de comida de ese tipo.",
+    ),
+    "uq_recetas_tiempo_nombre": (
+        "RECETA_DUPLICADA",
+        "La receta ya está asignada a este tiempo de comida.",
+    ),
+    "uq_plantilla_dias_plantilla_numero": (
+        "PLANTILLA_DIA_DUPLICADO",
+        "Ya existe un día con ese número en la plantilla.",
+    ),
+    "uq_plantilla_tiempos_comida_dia_tipo": (
+        "PLANTILLA_TIEMPO_COMIDA_DUPLICADO",
+        "El día de la plantilla ya tiene un tiempo de comida de ese tipo.",
+    ),
+}
+
 # Tipos de error de Pydantic que significan "esto no es un UUID".
 _TIPOS_UUID_INVALIDO = frozenset({"uuid_parsing", "uuid_type", "uuid_version"})
 
@@ -152,12 +183,32 @@ def _sqlstate(exc: DBAPIError) -> str:
     return valor if isinstance(valor, str) else ""
 
 
+def _restriccion(exc: DBAPIError) -> str | None:
+    """Nombre de la restricción violada. El adaptador de SQLAlchemy envuelve el error de
+    asyncpg, que trae `constraint_name`, como `__cause__` de `exc.orig`."""
+    for error in (exc.orig, getattr(exc.orig, "__cause__", None)):
+        nombre = getattr(error, "constraint_name", None)
+        if isinstance(nombre, str):
+            return nombre
+    return None
+
+
+def _respuesta_de_integridad(exc: DBAPIError) -> JSONResponse:
+    # Un índice con nombre de negocio responde con el código de su regla; CONFLICTO_DE_DATOS
+    # queda para las restricciones sin código propio (REGLAS-MINIMAS §2.2).
+    regla = _ERRORES_POR_RESTRICCION.get(_restriccion(exc) or "")
+    if regla is None:
+        return respuesta_generica(genericos.CONFLICTO_DE_DATOS)
+    codigo, mensaje = regla
+    return respuesta_de_error(STATUS_POR_CODIGO[codigo], codigo, mensaje)
+
+
 async def manejar_error_de_base(request: Request, exc: DBAPIError) -> JSONResponse:
     # El adaptador de asyncpg no siempre usa la subclase de SQLAlchemy: se mira también la
     # clase SQLSTATE (22 datos, 23 integridad, 08 conexión, 57P apagado del servidor).
     sqlstate = _sqlstate(exc)
     if isinstance(exc, IntegrityError) or sqlstate.startswith("23"):
-        return respuesta_generica(genericos.CONFLICTO_DE_DATOS)
+        return _respuesta_de_integridad(exc)
     if isinstance(exc, DataError) or sqlstate.startswith("22"):
         # La base rechaza un valor del cliente (texto más largo que la columna, número fuera
         # de rango, carácter NUL…).

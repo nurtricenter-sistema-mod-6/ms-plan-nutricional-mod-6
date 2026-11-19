@@ -22,7 +22,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from plan_nutricional.infrastructure.messaging.consumidor import (
     ConsumidorEventos,
+    Decision,
     MensajeInvalidoError,
+    decidir,
 )
 from plan_nutricional.infrastructure.messaging.manejadores import servicio_contratado
 from plan_nutricional.infrastructure.persistence.orm_models import (
@@ -143,7 +145,7 @@ async def test_procesar_mensaje_ya_registrado_en_inbox_devuelve_false_sin_reapli
 
 
 async def test_servicio_contratado_sin_paciente_id_no_deja_asesoramiento_ni_inbox(fabrica_sesion):
-    """Con el manejador real: escribe la réplica y después falla al leer `pacienteId`."""
+    """Con el manejador real: el contrato se valida antes de escribir la réplica (INC-35)."""
     # Arrange
     contrato_id, message_id = uuid4(), f"it-{uuid4()}"
     cuerpo = json.dumps(
@@ -156,6 +158,30 @@ async def test_servicio_contratado_sin_paciente_id_no_deja_asesoramiento_ni_inbo
         await consumidor.procesar("servicio.contratado", cuerpo, message_id)
 
     # Assert
+    assert await _fila(fabrica_sesion, AsesoramientoHabilitadoORM, contrato_id) is None
+    assert await _fila(fabrica_sesion, EventoProcesadoORM, message_id) is None
+
+
+async def test_servicio_contratado_con_paciente_id_en_ceros_va_a_la_dlq_sin_asesoramiento_ni_inbox(
+    fabrica_sesion,
+):
+    """INC-35 (D6, M3): un id en ceros viola el contrato y no deja réplica ni inbox."""
+    # Arrange
+    contrato_id, message_id = uuid4(), f"it-{uuid4()}"
+    cuerpo = json.dumps({
+        "contratoId": str(contrato_id),
+        "pacienteId": "00000000-0000-0000-0000-000000000000",
+        "tipoServicio": "ASESORAMIENTO",
+        "fechaInicio": "2026-01-01",
+    }).encode()
+    consumidor = _consumidor(fabrica_sesion, {"servicio.contratado": servicio_contratado})
+
+    # Act
+    with pytest.raises(MensajeInvalidoError) as error:
+        await consumidor.procesar("servicio.contratado", cuerpo, message_id)
+
+    # Assert
+    assert decidir(error.value, redelivered=False) is Decision.AL_DEAD_LETTER
     assert await _fila(fabrica_sesion, AsesoramientoHabilitadoORM, contrato_id) is None
     assert await _fila(fabrica_sesion, EventoProcesadoORM, message_id) is None
 

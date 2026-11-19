@@ -235,10 +235,11 @@ El catálogo vigente de eventos está en [`../../../ESTADO-IMPLEMENTACION.md`](.
 
 | Routing key | Manejador | Efecto | Idempotencia |
 |---|---|---|---|
-| `servicio.contratado` | `manejadores.servicio_contratado` | Si `tipoServicio == "ASESORAMIENTO"`: upsert en `asesoramientos_habilitados` con `activo = true`. Otros tipos: ignora | Inbox (`eventos_procesados`) + el upsert es repetible |
-| `contrato.cancelado` | `manejadores.contrato_cancelado` | `activo = false` en el contrato, si existe | Inbox + repetible |
+| `servicio.contratado` | `manejadores.servicio_contratado` | Si `tipoServicio == "ASESORAMIENTO"`: upsert en `asesoramientos_habilitados` con `activo = true`. Otros tipos: ignora. Exige `contratoId`, `pacienteId` y `fechaInicio` | Inbox (`eventos_procesados`) + el upsert es repetible |
+| `contrato.cancelado` | `manejadores.contrato_cancelado` | `activo = false` en el contrato, si existe. Exige `contratoId` | Inbox + repetible |
 
 - Los consumidores toleran camelCase y snake_case (M7): helper `campo(payload, "contratoId", "contrato_id")`.
+- **Validación del contrato (D6, M3, INC-35).** Antes de tocar la sesión, el manejador lee los ids con `uuid_requerido(payload, "contratoId", "contrato_id")` (`consumidor.py`): un id ausente, mal formado o en ceros (`00000000-…`) lanza `ValueError`. En `servicio.contratado`, `fechaInicio` es obligatoria (catálogo §5) y una ausente, vacía o que no es fecha también lanza `ValueError`; ya no se guarda `fecha_inicio = NULL`. `procesar` convierte ese `ValueError` en `MensajeInvalidoError` y el mensaje va **directo a la DLQ**, sin réplica ni fila de inbox. Tests: `tests/unit/infrastructure/test_manejadores.py` y `tests/integration/test_consumidor_inbox.py`.
 - Los dos eventos tienen efecto (M8). La réplica **solo se mantiene**: ningún caso de uso la lee todavía, y la creación de planes no se bloquea con ella (comentario de `manejadores.py`).
 - Comportamiento ante fallos: ver §21.
 
@@ -425,7 +426,8 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }`. Los códigos genér
 | Otro cuerpo, parámetro o enum inválido (incluido un `pacienteId` nulo o con otro tipo en el cuerpo) | 400 `SOLICITUD_INVALIDA` con el campo en camelCase; nunca el texto de Pydantic (el detalle va al log, nivel INFO) |
 | `ValueError` de un value object | 400 `VALOR_INVALIDO`, mensaje fijo (el detalle va al log, nivel INFO) |
 | La base rechaza un valor (SQLSTATE clase 22) | 400 `DATO_FUERA_DE_RANGO` |
-| Violación de integridad (SQLSTATE 23) | 409 `CONFLICTO_DE_DATOS` |
+| Violación de un índice único con regla de negocio (carrera que el caso de uso no vio) | 409 con el código de su regla y mensaje fijo, según `_ERRORES_POR_RESTRICCION`: `uq_catalogo_recetas_nombre` → `RECETA_CATALOGO_DUPLICADA`, `uq_plantillas_planes_nombre` → `PLANTILLA_DUPLICADA`, `uq_tiempos_comida_dia_tipo` → `TIEMPO_COMIDA_DUPLICADO`, `uq_recetas_tiempo_nombre` → `RECETA_DUPLICADA`, `uq_plantilla_dias_plantilla_numero` → `PLANTILLA_DIA_DUPLICADO`, `uq_plantilla_tiempos_comida_dia_tipo` → `PLANTILLA_TIEMPO_COMIDA_DUPLICADO` (mismo criterio que INC-34 en ms-catering) |
+| Otra violación de integridad (SQLSTATE 23, p. ej. `uq_plan_dias_plan_numero`, cuyos días nacen fijos) | 409 `CONFLICTO_DE_DATOS` |
 | Base o pool inalcanzable (OperationalError, SQLSTATE 08/57P, `OSError`, asyncpg) | 503 `SERVICIO_NO_DISPONIBLE` |
 | Cualquier otra excepción | 500 `ERROR_INTERNO`, mensaje fijo, detalle solo al log |
 | 401, 403 | Mensaje fijo del catálogo; el motivo concreto solo va al log |
@@ -458,7 +460,7 @@ El repositorio de planes sincroniza el árbol completo (días, tiempos, recetas)
 
 ### 14.3 Concurrencia
 
-**No existe concurrencia optimista**: ninguna tabla tiene columna de versión ni `rowversion`, y no hay `CONFLICTO_DE_CONCURRENCIA`. Dos escrituras simultáneas sobre el mismo plan se resuelven por «la última gana» a nivel de fila, con las restricciones `UNIQUE` como red de seguridad (un choque responde 409 `CONFLICTO_DE_DATOS`). Para varias réplicas, el relay del outbox usa `FOR UPDATE SKIP LOCKED` y el inbox resuelve la carrera por la PK.
+**No existe concurrencia optimista**: ninguna tabla tiene columna de versión ni `rowversion`, y no hay `CONFLICTO_DE_CONCURRENCIA`. Dos escrituras simultáneas sobre el mismo plan se resuelven por «la última gana» a nivel de fila, con las restricciones `UNIQUE` como red de seguridad (un choque responde 409 con el código de la regla del índice, o `CONFLICTO_DE_DATOS` si no tiene; §13). Para varias réplicas, el relay del outbox usa `FOR UPDATE SKIP LOCKED` y el inbox resuelve la carrera por la PK.
 
 ### 14.4 Migraciones
 
@@ -587,7 +589,7 @@ No hay incoherencias abiertas de este servicio en `../../../INCOHERENCIAS.md`. I
 | **Exchange** | `nurtricenter.events` (topic, durable), declarado por el relay y por el consumidor |
 | **Cola** | `ms-plan-nutricional.eventos`, durable, con enlaces para `servicio.contratado` y `contrato.cancelado` |
 | **DLX / DLQ (M2)** | `nurtricenter.events.dlx` (direct, durable) y la cola `ms-plan-nutricional.eventos.dlq`, enlazada con routing key `ms-plan-nutricional.eventos`. La cola principal declara `x-dead-letter-exchange` y `x-dead-letter-routing-key` |
-| **Reintentos (M3)** | `decidir`: contrato incumplido (`MensajeInvalidoError`: sin manejador, JSON inválido, payload que no es objeto, `KeyError`/`TypeError`/`ValueError` del manejador) y regla de negocio (`PlanNutricionalDomainError`) → directo a la DLQ; cualquier otro fallo es transitorio: una espera de 1 s y `nack(requeue=True)` en la primera entrega, y a la DLQ si ya venía `redelivered` |
+| **Reintentos (M3)** | `decidir`: contrato incumplido (`MensajeInvalidoError`: sin manejador, JSON inválido, payload que no es objeto, `KeyError`/`TypeError`/`ValueError` del manejador, incluido un id en ceros o un `fechaInicio` ausente, §9.2) y regla de negocio (`PlanNutricionalDomainError`) → directo a la DLQ; cualquier otro fallo es transitorio: una espera de 1 s y `nack(requeue=True)` en la primera entrega, y a la DLQ si ya venía `redelivered` |
 | **Outbox (M4)** | Cada `guardar()` del repositorio de planes inserta en `outbox` los eventos del agregado en la misma sesión. `OutboxRelay` (tarea en segundo plano) lee pendientes en lotes de 50 con `FOR UPDATE SKIP LOCKED`, publica con confirmación del broker (`DeliveryMode.PERSISTENT`, `message_id` = id de la fila) y marca `publicado_en`. Si falla, sube `intentos`, guarda `ultimo_error` y corta el lote para conservar el orden |
 | **Inbox (M5, M6)** | `eventos_procesados` con PK `message_id`; el efecto y el registro en el inbox van en una sola transacción. Sin `message_id` se usa el hash SHA-256 del contenido. Un choque con la PK del inbox (otra réplica) se trata como «ya procesado»; cualquier otra violación de integridad se propaga como fallo transitorio |
 | **Arranque** | `lifespan` arranca relay y consumidor **solo si `RABBITMQ_URL`** tiene valor, y registra en Consul solo si `CONSUL_URL` tiene valor; el consumidor reintenta la conexión cada 5 s mientras el broker no esté disponible (`connect_robust`) |

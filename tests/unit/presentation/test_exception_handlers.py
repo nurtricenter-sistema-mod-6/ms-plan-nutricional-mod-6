@@ -56,6 +56,7 @@ from plan_nutricional.domain.exceptions import (
 )
 from plan_nutricional.domain.model import EstadoPlan, TipoTiempoComida
 from plan_nutricional.presentation.api.exception_handlers import (
+    MENSAJE_CONFLICTO_DE_DATOS,
     MENSAJE_ERROR_INTERNO,
     ErrorHttp,
     register_exception_handlers,
@@ -532,6 +533,97 @@ async def test_un_dbapi_error_generico_se_clasifica_por_su_sqlstate(
     # Assert
     assert status == status_esperado
     assert cuerpo["codigo"] == codigo_esperado
+
+
+class _ViolacionDeRestriccion(Exception):
+    """Error de asyncpg (p. ej. `UniqueViolationError`): trae el nombre de la restricción."""
+
+    def __init__(self, restriccion: str) -> None:
+        super().__init__(f'duplicate key value violates unique constraint "{restriccion}"')
+        self.constraint_name = restriccion
+
+
+def _violacion_de(restriccion: str) -> IntegrityError:
+    """`IntegrityError` como la arma SQLAlchemy sobre asyncpg: el error adaptado trae el
+    `sqlstate` y su `__cause__` es el error de asyncpg con `constraint_name`."""
+    adaptado = _ErrorDelDriver("23505")
+    adaptado.__cause__ = _ViolacionDeRestriccion(restriccion)
+    return IntegrityError("INSERT ...", {}, adaptado)
+
+
+@pytest.mark.parametrize(
+    ("restriccion", "cuerpo_esperado"),
+    [
+        (
+            "uq_catalogo_recetas_nombre",
+            {
+                "codigo": "RECETA_CATALOGO_DUPLICADA",
+                "mensaje": "Ya existe una receta de catálogo con ese nombre.",
+            },
+        ),
+        (
+            "uq_plantillas_planes_nombre",
+            {
+                "codigo": "PLANTILLA_DUPLICADA",
+                "mensaje": "Ya existe una plantilla de plan con ese nombre.",
+            },
+        ),
+        (
+            "uq_tiempos_comida_dia_tipo",
+            {
+                "codigo": "TIEMPO_COMIDA_DUPLICADO",
+                "mensaje": "El día ya tiene un tiempo de comida de ese tipo.",
+            },
+        ),
+        (
+            "uq_recetas_tiempo_nombre",
+            {
+                "codigo": "RECETA_DUPLICADA",
+                "mensaje": "La receta ya está asignada a este tiempo de comida.",
+            },
+        ),
+        (
+            "uq_plantilla_dias_plantilla_numero",
+            {
+                "codigo": "PLANTILLA_DIA_DUPLICADO",
+                "mensaje": "Ya existe un día con ese número en la plantilla.",
+            },
+        ),
+        (
+            "uq_plantilla_tiempos_comida_dia_tipo",
+            {
+                "codigo": "PLANTILLA_TIEMPO_COMIDA_DUPLICADO",
+                "mensaje": "El día de la plantilla ya tiene un tiempo de comida de ese tipo.",
+            },
+        ),
+    ],
+    ids=["I-C1", "I-PL1", "I-D1", "I-T1", "plantilla-dia", "plantilla-tiempo"],
+)
+async def test_una_violacion_de_un_indice_de_negocio_responde_409_con_el_codigo_de_su_regla(
+    restriccion, cuerpo_esperado
+):
+    # Arrange — la carrera que el dominio no ve la frena el índice; el cliente recibe el
+    # mismo código que daría la regla de negocio (REGLAS-MINIMAS §2.2, como INC-34 en catering).
+    excepcion = _violacion_de(restriccion)
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 409
+    assert cuerpo == cuerpo_esperado
+
+
+async def test_una_violacion_de_una_restriccion_sin_codigo_de_negocio_responde_conflicto_de_datos():
+    # Arrange — los días del plan nacen fijos (S18): su índice no tiene regla de API propia
+    excepcion = _violacion_de("uq_plan_dias_plan_numero")
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 409
+    assert cuerpo == {"codigo": "CONFLICTO_DE_DATOS", "mensaje": MENSAJE_CONFLICTO_DE_DATOS}
 
 
 async def test_un_dbapi_error_que_no_es_de_conexion_responde_500_residual():

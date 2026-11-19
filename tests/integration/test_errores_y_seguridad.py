@@ -15,18 +15,22 @@ que necesita otro usuario manda su propio token con `emitir_token`.
   app de prueba con una ruta que falla.
 """
 
+import json
 from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from plan_nutricional.infrastructure.config.settings import settings
 from plan_nutricional.infrastructure.persistence import get_db_session
+from plan_nutricional.infrastructure.persistence.orm_models import RecetaCatalogoORM
 from plan_nutricional.presentation.api.exception_handlers import (
     MENSAJE_ERROR_INTERNO,
+    manejar_error_de_base,
     register_exception_handlers,
 )
 from plan_nutricional.presentation.api.main import app
@@ -255,6 +259,37 @@ async def test_crear_una_receta_de_catalogo_con_un_nombre_ya_usado_devuelve_409(
     _assert_cuerpo_de_error(respuesta, 409, "RECETA_CATALOGO_DUPLICADA")
     nombres = [r["nombre"] for r in (await cliente.get("/catalogo-recetas")).json()]
     assert nombres.count(nombre) == 1
+
+
+async def test_una_violacion_real_del_indice_de_nombre_de_catalogo_responde_su_codigo_de_negocio(
+    fabrica_sesion,
+):
+    """La carrera que el caso de uso no ve: dos inserciones con el mismo nombre llegan a la
+    base. El `IntegrityError` real de asyncpg trae el nombre del índice y el pipeline responde
+    `RECETA_CATALOGO_DUPLICADA`, no `CONFLICTO_DE_DATOS` (D2.1, como INC-34 en catering)."""
+    # Arrange
+    nombre = f"Receta {uuid4()}"
+    async with fabrica_sesion() as session:
+        for _ in range(2):
+            session.add(
+                RecetaCatalogoORM(
+                    nombre=nombre, descripcion="d", instrucciones="i",
+                    porcion_cantidad=1, porcion_unidad="g",
+                )
+            )
+        with pytest.raises(IntegrityError) as violacion:
+            await session.flush()
+        await session.rollback()
+
+    # Act
+    respuesta = await manejar_error_de_base(None, violacion.value)
+
+    # Assert
+    assert respuesta.status_code == 409
+    assert json.loads(respuesta.body) == {
+        "codigo": "RECETA_CATALOGO_DUPLICADA",
+        "mensaje": "Ya existe una receta de catálogo con ese nombre.",
+    }
 
 
 async def test_renombrar_una_receta_de_catalogo_con_el_nombre_de_otra_devuelve_409(cliente):

@@ -28,6 +28,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from uuid import UUID
 
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
@@ -218,3 +219,21 @@ def campo(payload: dict, *nombres: str):
         if nombre in payload:
             return payload[nombre]
     raise KeyError(nombres[0])
+
+
+def uuid_requerido(payload: dict, *nombres: str) -> UUID:
+    """Id obligatorio del contrato del evento (D6, M3, INC-35).
+
+    Ausente, mal formado o en ceros es una violación del contrato: `ValueError`, que
+    `procesar` convierte en `MensajeInvalidoError` y manda directo a la DLQ.
+    """
+    valor = next((payload[nombre] for nombre in nombres if nombre in payload), None)
+    if not isinstance(valor, str) or not valor:
+        raise ValueError(f"{nombres[0]} es obligatorio")
+    try:
+        identificador = UUID(valor)
+    except ValueError as error:
+        raise ValueError(f"{nombres[0]} no es un UUID válido") from error
+    if identificador.int == 0:
+        raise ValueError(f"{nombres[0]} no puede ser el UUID en ceros")
+    return identificador
