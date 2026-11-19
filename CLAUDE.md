@@ -59,7 +59,7 @@ src/plan_nutricional/
 └── presentation/    api/routers/ (3), api/schemas/ (Pydantic + mappers), exception_handlers.py, main.py
 ```
 
-Tres Aggregate Roots: `PlanNutricional` (el principal, con ciclo de vida), `RecetaCatalogo` y `PlantillaPlan`. Las invariantes se protegen **dentro** del agregado, nunca en el caso de uso.
+Tres Aggregate Roots: `PlanNutricional` (el principal, con ciclo de vida), `RecetaCatalogo` y `PlantillaPlan`. Las invariantes se protegen **dentro** del agregado, nunca en el caso de uso. La única excepción es la que cruza dos agregados: I-C2 (receta de catálogo inactiva) la comprueban los casos de uso que leen el catálogo, porque `PlanNutricional` no conoce `RecetaCatalogo` (`docs/DESIGN.md` §6, INC-22).
 
 **Forma canónica de un caso de uso** — casi todos son idénticos:
 

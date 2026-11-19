@@ -173,7 +173,7 @@ La factoría `PlanNutricional.crear()` valida; el constructor `__init__` (rehidr
 | I-T1 | Receta sin nombre repetido en el mismo tiempo de comida, ignorando mayúsculas (`RECETA_DUPLICADA`, 409) | — | `TiempoComida.agregar_receta` |
 | I-R1 | Receta con nombre no vacío; porción con cantidad > 0 y unidad no vacía | — | `Receta.crear`, `Porcion` |
 | I-C1 | Receta de catálogo con nombre no vacío y nombre único (`RECETA_CATALOGO_DUPLICADA`, 409; también `UNIQUE` en la base) | — | `RecetaCatalogo`, `RecetaCatalogoRepositoryImpl`, tabla `catalogo_recetas` |
-| I-C2 | Una receta de catálogo inactiva no se puede agregar a un plan (`RECETA_CATALOGO_INACTIVA`, 409) | — | `AgregarRecetaDesdeCatalogoUseCase` |
+| I-C2 | Una receta de catálogo inactiva no se puede agregar a un plan (`RECETA_CATALOGO_INACTIVA`, 409) | — | `AgregarRecetaDesdeCatalogoUseCase` y `CrearPlanDesdePlantillaUseCase` (INC-22). Vive en Application porque cruza dos agregados: `PlanNutricional` no conoce `RecetaCatalogo` |
 | I-PL1 | Plantilla con nombre no vacío y único (`PLANTILLA_DUPLICADA`, 409) | — | `PlantillaPlan.crear`, repositorio y `UNIQUE` en `plantillas_planes` |
 | I-PL2 | Día de plantilla dentro de `1..N` y no repetido (`PLANTILLA_DIA_FUERA_DE_DURACION`, `PLANTILLA_DIA_DUPLICADO`) | — | `PlantillaPlan.agregar_dia` |
 | I-PL3 | Tiempo de comida no repetido por día de plantilla (`PLANTILLA_TIEMPO_COMIDA_DUPLICADO`) | — | `PlantillaDia.agregar_tiempo_comida` |
@@ -361,7 +361,7 @@ sequenceDiagram
 
 1. Se carga la plantilla (`PLANTILLA_NO_ENCONTRADA` si no existe).
 2. `PlanNutricional.crear` con la **duración de la plantilla** (el plan nace con sus N días).
-3. Por cada día/tiempo de la plantilla: `agregar_tiempo_comida`; por cada receta referenciada: se lee el catálogo (`RECETA_CATALOGO_NO_ENCONTRADA` si falta) y se llama `agregar_receta` con **nombre, descripción e instrucciones del catálogo y la porción de la plantilla** (copia, D5). No se comprueba aquí si la receta de catálogo está activa.
+3. Por cada día/tiempo de la plantilla: `agregar_tiempo_comida`; por cada receta referenciada: se lee el catálogo (`RECETA_CATALOGO_NO_ENCONTRADA` si falta) y se llama `agregar_receta` con **nombre, descripción e instrucciones del catálogo y la porción de la plantilla** (copia, D5). Una receta de catálogo inactiva aborta la creación con `RECETA_CATALOGO_INACTIVA` (409) y no se guarda nada (I-C2, INC-22).
 4. Un solo `guardar`: se emite `plan_nutricional.creado` y un `plan_nutricional.actualizado` (porque hubo cambios de estructura en el mismo guardado).
 
 ### 12.3 Consumir un evento con inbox (M5)
@@ -566,9 +566,10 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **`plantilla_origen_id` siempre `null`** en `plan_nutricional.creado`, incluso para un plan creado desde plantilla | Conocida; el catálogo lo lista como campo del evento |
 | **Sin Alembic** (migraciones SQL manuales, aplicadas a mano a bases existentes) | Conocida |
 | **Réplica `asesoramientos_habilitados` sin lector** | Conocida; es una dependencia viva por el consumidor, pero sin uso de lectura |
+| **Plan de asesoramiento de 30 días admitido**: el caso de estudio pide 15, pero `DuracionPlan` acepta 15 o 30 sin distinguir el servicio, porque el plan no conoce el servicio contratado | Conocida y aceptada (INC-23, opción A) |
 | El `README.md` y partes de `CLAUDE.md` del servicio pueden estar desactualizados; el código manda (G3) | A revisar |
 
-No hay incoherencias abiertas de este servicio en `../../../INCOHERENCIAS.md`. INC-5 (adaptador a ms-pacientes) está resuelta con la opción A.
+No hay incoherencias abiertas de este servicio en `../../../INCOHERENCIAS.md`. INC-22 (I-C2 al crear desde plantilla) e INC-23 están resueltas con la opción A. INC-5 (adaptador a ms-pacientes) está resuelta con la opción A.
 
 ## 20. Fuera de alcance
 

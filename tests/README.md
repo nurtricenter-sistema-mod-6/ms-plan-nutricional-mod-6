@@ -446,24 +446,20 @@ con el comando de §7.1.
 ---
 
 
-## 8. Hallazgo documentado
+## 8. Hallazgo documentado (resuelto en INC-22)
 
 Al enumerar las ramas de los casos de uso apareció una **asimetría real de
-comportamiento** entre dos de ellos:
+comportamiento**: una receta desactivada no se podía añadir a mano a un plan
+(`agregar_receta_desde_catalogo.py` lanza `RecetaCatalogoInactivaError`), pero sí
+entraba si el plan se generaba desde una plantilla (`crear_plan_desde_plantilla.py`
+no miraba `activa`).
 
-| Caso de uso | ¿Verifica `receta_catalogo.activa`? |
-|---|---|
-| `agregar_receta_desde_catalogo.py` | Sí — lanza `RecetaCatalogoInactivaError` |
-| `crear_plan_desde_plantilla.py` | **No** — copia la receta igualmente |
-
-Es decir: una receta desactivada no se puede añadir a mano a un plan, pero sí
-entra si el plan se genera desde una plantilla.
-
-**No se modificó código de producción.** En su lugar se escribió el test
-`test_una_receta_inactiva_del_catalogo_si_se_copia_al_plan`, que fija el
-comportamiento actual y documenta la inconsistencia en su docstring. Si en el
-futuro se decide unificar el criterio, ese test fallará y habrá que actualizarlo
-de forma deliberada — que es exactamente lo que debe hacer una prueba de
+Primero se fijó el comportamiento con un test de caracterización, sin tocar el
+código de producción. El usuario decidió unificar el criterio (INC-22, opción A):
+el test se reescribió de forma deliberada como
+`test_una_receta_inactiva_del_catalogo_aborta_la_creacion_sin_persistir`, se vio en
+rojo y después `CrearPlanDesdePlantillaUseCase` pasó a comprobar `activa`, igual
+que los otros dos casos de uso. Ese es el recorrido que debe hacer una prueba de
 regresión.
 
 ---

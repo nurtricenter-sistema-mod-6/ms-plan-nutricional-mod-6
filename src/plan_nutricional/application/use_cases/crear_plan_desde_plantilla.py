@@ -1,6 +1,7 @@
 from plan_nutricional.application.commands.commands import CrearPlanDesdePlantillaCommand
 from plan_nutricional.domain.exceptions import (
     PlantillaNoEncontradaError,
+    RecetaCatalogoInactivaError,
     RecetaCatalogoNoEncontradaError,
 )
 from plan_nutricional.domain.model import (
@@ -62,6 +63,10 @@ class CrearPlanDesdePlantillaUseCase:
                         raise RecetaCatalogoNoEncontradaError(
                             plantilla_receta.receta_catalogo_id
                         )
+                    # I-C2 (INC-22): una receta de catálogo inactiva no entra al plan,
+                    # tampoco desde una plantilla. Cruza dos agregados, por eso vive aquí.
+                    if not receta_catalogo.activa:
+                        raise RecetaCatalogoInactivaError(plantilla_receta.receta_catalogo_id)
                     plan.agregar_receta(
                         numero_dia=plantilla_dia.numero_dia,
                         tipo=plantilla_tiempo.tipo,

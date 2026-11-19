@@ -25,6 +25,7 @@ from plan_nutricional.application.use_cases.crear_plan_desde_plantilla import (
 )
 from plan_nutricional.domain.exceptions import (
     PlantillaNoEncontradaError,
+    RecetaCatalogoInactivaError,
     RecetaCatalogoNoEncontradaError,
 )
 from plan_nutricional.domain.model import EstadoPlan, RecetaCatalogo, TipoTiempoComida
@@ -223,7 +224,7 @@ async def test_receta_faltante_a_mitad_de_la_copia_aborta_sin_persistir(
     plan_repo_mock.guardar.assert_not_awaited()
 
 
-async def test_una_receta_inactiva_del_catalogo_si_se_copia_al_plan(
+async def test_una_receta_inactiva_del_catalogo_aborta_la_creacion_sin_persistir(
     caso_de_uso,
     plan_repo_mock,
     plantilla_repo_mock,
@@ -231,16 +232,8 @@ async def test_una_receta_inactiva_del_catalogo_si_se_copia_al_plan(
     construir_plantilla,
     comando,
 ):
-    """HALLAZGO — asimetría de comportamiento entre dos casos de uso.
-
-    `AgregarRecetaDesdeCatalogoUseCase` lanza `RecetaCatalogoInactivaError` si la
-    receta está desactivada, pero `CrearPlanDesdePlantillaUseCase` no comprueba
-    la bandera `activa` y la copia igualmente.
-
-    Este test fija el comportamiento **actual** para dejar constancia de la
-    inconsistencia; si se decide unificar el criterio, este test fallará y habrá
-    que actualizarlo de forma deliberada.
-    """
+    """I-C2 (INC-22): una receta de catálogo inactiva no entra a un plan, tampoco desde una
+    plantilla. Antes este test fijaba la asimetría con `AgregarRecetaDesdeCatalogoUseCase`."""
     # Arrange
     plantilla = construir_plantilla()
     plantilla.agregar_dia(1)
@@ -254,9 +247,8 @@ async def test_una_receta_inactiva_del_catalogo_si_se_copia_al_plan(
     receta_inactiva.desactivar()
     catalogo_repo_mock.obtener_por_id.return_value = receta_inactiva
 
-    # Act — no se lanza RecetaCatalogoInactivaError
-    plan = await caso_de_uso.ejecutar(comando(plantilla.id))
+    # Act / Assert
+    with pytest.raises(RecetaCatalogoInactivaError):
+        await caso_de_uso.ejecutar(comando(plantilla.id))
 
-    # Assert — la receta inactiva acabó en el plan del paciente
-    assert plan.dias[0].tiempos_comida[0].recetas[0].nombre == "Avena"
-    plan_repo_mock.guardar.assert_awaited_once()
+    plan_repo_mock.guardar.assert_not_awaited()
