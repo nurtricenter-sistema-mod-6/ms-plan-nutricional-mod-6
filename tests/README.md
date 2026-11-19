@@ -307,20 +307,10 @@ completa de transiciones de estado (7 combinaciones inválidas) en un solo test.
 
 ## 6. Inventario de la suite
 
-> **Actualización P6 (plan de adecuación).** Desde S18 el plan nace con sus días 1..N:
-> `test_agregar_dia.py` se eliminó (el caso de uso ya no existe) y `test_eliminar_dia.py`
-> pasó a ser `test_vaciar_dia.py`. Nuevos: `unit/infrastructure/test_reloj.py`,
-> `test_mapeo_orm.py`, `test_auditoria.py`; `unit/presentation/test_exception_handlers.py`
-> verifica ahora el cuerpo `{codigo, mensaje}` (S19) y el pipeline completo, y
-> `test_security.py` la autenticación por defecto y la pertenencia por `paciente_id`.
-> En integración: `test_errores_y_seguridad.py`, `test_auditoria_api.py` y
-> `test_consumidor_inbox.py`; en P9, `test_outbox_planes.py` (3), y se retiró
-> `unit/infrastructure/test_paciente_gateway_mock.py` (5). Recuento actual por carpeta: dominio 136, aplicación 101,
-> presentación 134, infraestructura 49, integración 101 (incluye 10 del guardián) y
-> contrato 16 (3 + 1 + 12 del guardián): **537 tests**. Las tablas de abajo son el
-> inventario de la entrega anterior, por archivo; los totales vigentes son los de esta nota.
+> Inventario por archivo. Los conteos son orientativos: la cifra vigente la da
+> `uv run pytest --collect-only -q` (y `-m integration` / `-m contract` para cada capa).
 
-### Capa unitaria — 265 tests (entrega anterior)
+### Capa unitaria
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
@@ -337,7 +327,6 @@ completa de transiciones de estado (7 combinaciones inválidas) en un solo test.
 | `unit/presentation/test_exception_handlers.py` | 24 | Tabla excepción de dominio → `(status, codigo)`, y que ninguna excepción se quede sin manejador |
 | `unit/presentation/test_mappers.py` | 8 | Las 9 funciones dominio → Pydantic: aplanado de VO y jerarquía anidada |
 | `unit/presentation/test_composicion_de_la_app.py` | 5 | Routers montados, contrato OpenAPI, inyección por puerto, engine ↔ settings |
-| `unit/infrastructure/test_paciente_gateway_mock.py` (retirado en P9) | 5 | Gateway de pacientes: determinismo y cumplimiento del puerto |
 | **Subtotal presentación + infraestructura** | **42** | |
 
 Archivos del bloque de aplicación: `test_crear_plan`, `test_agregar_dia`,
@@ -351,15 +340,13 @@ Archivos del bloque de aplicación: `test_crear_plan`, `test_agregar_dia`,
 `test_agregar_plantilla_receta`, `test_eliminar_plantilla_receta`, más
 `test_queries`, `test_catalogo_queries` y `test_plantilla_queries`.
 
-### Capa de integración — 34 tests (entrega anterior)
+### Capa de integración
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
 | `integration/test_planes_api_flujo_incorrecto.py` | 13 | Errores 404 / 409 / 400 y ausencia de escritura tras el fallo |
 | `integration/test_convenciones_del_entorno.py` | 13 | Guardián: mocks, borrados, aislamiento, naming, fechas |
 | `integration/test_planes_api_flujo_correcto.py` | 8 | Ciclo de vida completo del plan, consultas y aislamiento |
-
-**Total de la entrega anterior: 299 tests** (hoy 537, ver la nota de arriba).
 
 ---
 
@@ -375,8 +362,7 @@ uv run pytest tests/unit --cov --cov-report=term-missing `
     --cov-report=html:htmlcov-unit --cov-report=xml:coverage-unit.xml
 ```
 
-No necesita PostgreSQL. Resultado actual: **81,75 %**. La tabla por módulo es de la entrega anterior
-(82 % en total) y se conserva como referencia.
+No necesita PostgreSQL. El umbral oficial es `fail_under = 80`; la tabla por módulo es orientativa.
 
 | Módulo | Cobertura |
 |---|---|
@@ -385,7 +371,6 @@ No necesita PostgreSQL. Resultado actual: **81,75 %**. La tabla por módulo es d
 | `presentation/api/schemas/schemas.py` · `mappers.py` | 100 % |
 | `presentation/api/exception_handlers.py` | 100 % |
 | `infrastructure/persistence/orm_models.py` | 100 % |
-| `infrastructure/config/settings.py` · `gateways/paciente_gateway_mock.py` (retirado en P9) | 100 % |
 | `presentation/api/main.py` | 85 % |
 | `presentation/api/routers/planes.py` | 50 % |
 | `presentation/api/routers/plantillas.py` | 53 % |
@@ -538,8 +523,7 @@ Verifica por análisis estático de los propios archivos que no hay mocks en
 integración, que nadie introdujo un `TRUNCATE`/`DROP`/`CREATE DATABASE`, que el
 `conftest` conserva las tres piezas del aislamiento transaccional, que los
 archivos llevan su marcador, que los nombres describen el resultado esperado, que
-y que no se depende de la fecha actual. (La regla 4, que vigilaba la colección
-propia de Postman, se retiró junto con la colección: decisión L59.)
+y que no se depende de la fecha actual. (El servicio no tiene colección propia de Postman.)
 
 No lleva el marcador `integration` y no toca la base: sigue protegiendo el
 repositorio aunque no haya Docker levantado.
@@ -738,8 +722,7 @@ El conteo es idéntico antes y después, por muchas veces que se repita.
 
 ### 10.5 Postman
 
-La colección propia del servicio se retiró (commit `41b6971`, decisión L59 del
-plan de adecuación). El flujo de plan nutricional contra el sistema levantado lo
+El servicio no tiene colección propia de Postman. El flujo de plan nutricional contra el sistema levantado lo
 prueba la colección común
 `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
 a través del gateway.

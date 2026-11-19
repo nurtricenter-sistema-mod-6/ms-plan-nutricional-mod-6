@@ -1,9 +1,9 @@
 # ms-plan-nutricional — Diseño
 
 BC2 Plan nutricional · Python 3.12, FastAPI, SQLAlchemy async (asyncpg), aio-pika, uv · puerto host 8010 (contenedor 8000) · PostgreSQL 15.
-Última verificación contra el código: commit `d265fa2` (rama `feat/plan-adecuacion`).
+Última verificación contra el código: commit `7ae0173` (rama `feat/plan-adecuacion`).
 
-> Numeración de contextos: manda la tabla de `../../../CLAUDE.md` §2 (plan nutricional = **BC2**). Algunos archivos de este servicio (README, `CLAUDE.md`, el script SQL) todavía lo llaman «BC3»; es una etiqueta heredada, no cambia nada del comportamiento.
+> Numeración de contextos: manda la tabla de `../../../CLAUDE.md` §2 (plan nutricional = **BC2**). El script `bd-ms-plan-nutricional.sql` lo llama «BC3»; es una etiqueta heredada, no cambia nada del comportamiento.
 
 ## Índice
 
@@ -248,7 +248,7 @@ El catálogo vigente de eventos está en [`../../../ESTADO-IMPLEMENTACION.md`](.
 
 ### 9.4 No hay puerto hacia ms-pacientes
 
-El servicio no consulta datos del paciente: solo guarda `paciente_id`, que llega en el comando o en `servicio.contratado`. El adaptador HTTP hacia ms-pacientes y su pact de consumidor se retiraron por la decisión del usuario del 2026-11-14 (`../../../INCOHERENCIAS.md` INC-5, resuelta, opción A); en P9 se retiraron también el puerto `PacienteGateway`, su mock y sus tests, que ningún caso de uso usaba (A4: los datos de otros servicios llegan por eventos).
+El servicio no consulta datos del paciente: solo guarda `paciente_id`, que llega en el comando o en `servicio.contratado`. Sin HTTP síncrono entre servicios (A4): no hay adaptador, puerto ni pact de consumidor hacia ms-pacientes (`../../../INCOHERENCIAS.md` INC-5, resuelta, opción A); los datos de otros servicios llegan por eventos.
 
 ## 10. Diseño CQRS
 
@@ -256,7 +256,7 @@ CQRS ligero: comandos y consultas son `dataclass(frozen=True)`; ambos se ejecuta
 
 | Lado | Dónde | Cómo |
 |---|---|---|
-| Comandos | `application/commands/commands.py` (23 clases `*Command`, p. ej. `CrearPlanCommand`) | Un caso de uso por comando; carga el agregado por el puerto, llama a un método del dominio y guarda |
+| Comandos | `application/commands/commands.py` (20 clases `*Command`, p. ej. `CrearPlanCommand`) | Un caso de uso por comando; carga el agregado por el puerto, llama a un método del dominio y guarda |
 | Consultas | `application/queries/queries.py` (7 `*Query`) | Manejadores en `use_cases/queries.py`, `catalogo_queries.py` y `plantilla_queries.py`; usan el puerto del repositorio (ABC), nunca el ORM (A2) |
 | Puertos | `domain/repositories/` (`PlanNutricionalRepository`, `RecetaCatalogoRepository`, `PlantillaPlanRepository`) | Implementados en `infrastructure/persistence/` |
 | Reloj | `application/reloj.py` (`Reloj`, `ZONA_NEGOCIO`) | Implementación `infrastructure/reloj.py` (`RelojSistema`) |
@@ -320,7 +320,7 @@ Roles: A, N para todo.
 | DELETE | `/plantillas/{id}/dias/{numero_dia}` | Plantilla | `PLANTILLA_DIA_NO_ENCONTRADO` |
 | POST | `/plantillas/{id}/dias/{numero_dia}/tiempos` | Plantilla | `PLANTILLA_TIEMPO_COMIDA_DUPLICADO` |
 | DELETE | `/plantillas/{id}/dias/{numero_dia}/tiempos/{tipo}` | Plantilla | `PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO` |
-| POST | `/plantillas/{id}/dias/{numero_dia}/tiempos/{tipo}/recetas` | Plantilla | `RECETA_CATALOGO_NO_ENCONTRADA`, `RECETA_CATALOGO_INACTIVA` (no verificado: la regla de inactiva en plantillas) |
+| POST | `/plantillas/{id}/dias/{numero_dia}/tiempos/{tipo}/recetas` | Plantilla | `RECETA_CATALOGO_NO_ENCONTRADA`, `RECETA_CATALOGO_INACTIVA` (`AgregarPlantillaRecetaUseCase`) |
 | DELETE | `.../recetas/{receta_id}` | Plantilla | `PLANTILLA_RECETA_NO_ENCONTRADA` |
 
 ### Salud
@@ -422,8 +422,8 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }`. Los códigos genér
 |---|---|
 | Excepción de dominio (`PlanNutricionalDomainError`) | Status de `STATUS_POR_CODIGO` o 400; el mensaje es el de la excepción (en español) |
 | UUID mal formado en ruta o query (error de Pydantic `uuid_*`) | 400 `ID_INVALIDO`, nombrando el campo en camelCase |
-| Otro cuerpo, parámetro o enum inválido (incluido un `pacienteId` nulo o con otro tipo en el cuerpo) | 400 `SOLICITUD_INVALIDA` con el campo en camelCase; nunca el texto de Pydantic |
-| `ValueError` de un value object | 400 `VALOR_INVALIDO`, mensaje fijo |
+| Otro cuerpo, parámetro o enum inválido (incluido un `pacienteId` nulo o con otro tipo en el cuerpo) | 400 `SOLICITUD_INVALIDA` con el campo en camelCase; nunca el texto de Pydantic (el detalle va al log, nivel INFO) |
+| `ValueError` de un value object | 400 `VALOR_INVALIDO`, mensaje fijo (el detalle va al log, nivel INFO) |
 | La base rechaza un valor (SQLSTATE clase 22) | 400 `DATO_FUERA_DE_RANGO` |
 | Violación de integridad (SQLSTATE 23) | 409 `CONFLICTO_DE_DATOS` |
 | Base o pool inalcanzable (OperationalError, SQLSTATE 08/57P, `OSError`, asyncpg) | 503 `SERVICIO_NO_DISPONIBLE` |
@@ -469,22 +469,20 @@ No hay Alembic. Hay dos scripts SQL aditivos e idempotentes en `migraciones/`, q
 | `001_mensajeria.sql` | Crea `outbox` (con su índice parcial), `eventos_procesados` y `asesoramientos_habilitados` |
 | `002_auditoria.sql` | Añade `fecha_creacion` y `fecha_modificacion` a las tres raíces, las rellena desde `created_at`/`updated_at` y las deja `NOT NULL` |
 
-Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql` (en una base creada con ese script no hace falta aplicar nada más; no se verificó que el script incluya las tablas de mensajería: está fuera de lo comprobado aquí).
+Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`: el script crea también `outbox` (con `ix_outbox_pendientes`), `eventos_procesados`, `asesoramientos_habilitados` y las columnas de auditoría, así que no hace falta aplicar nada más.
 
 ## 15. Plan de pruebas
 
-Medido con `pytest --collect-only` (casos parametrizados incluidos): 537 tests en total.
-
-| Capa | Tests | Carpeta | Cómo correrla |
-|---|---|---|---|
-| Unitaria | 420 | `tests/unit/{domain,application,infrastructure,presentation}` | `uv run pytest tests/unit -q` (sin base de datos) |
-| Integración | 101 | `tests/integration/` | `uv run pytest -m integration -v` (PostgreSQL real; se omiten si no hay base) |
-| Contrato | 16 | `tests/contract/` | `uv run pytest -m contract -v` (Pact) |
+| Capa | Carpeta | Cómo correrla |
+|---|---|---|
+| Unitaria | `tests/unit/{domain,application,infrastructure,presentation}` | `uv run pytest tests/unit -q` (sin base de datos) |
+| Integración | `tests/integration/` | `uv run pytest -m integration -v` (PostgreSQL real; se omiten si no hay base) |
+| Contrato | `tests/contract/` | `uv run pytest -m contract -v` (Pact) |
 
 - **Unitarias:** AAA, nombres en español, dobles con `AsyncMock(spec=<PuertoABC>)`, fechas fijas. Cubren dominio, casos de uso, traductores de eventos, consumidor (`decidir`, inbox), relay, auditoría, Consul, límites, seguridad y tabla excepción→HTTP.
 - **Integración:** cero mocks; aislamiento por transacción reversible (`create_savepoint`); `test_convenciones_del_entorno.py` es un guardián estático de esas reglas. Cubre flujos de la API, errores y seguridad, auditoría, respuestas, el consumidor con inbox y el outbox (`test_outbox_planes.py`: `POST /planes` deja el plan y una fila `plan_nutricional.creado` pendiente; un rechazo por regla o por la base no deja fila). La fixture `fabrica_sesion` del conftest comparte la transacción del `cliente` para leer la base. El relay contra un broker real no se prueba en integración (la suite no tiene broker propio): lo cubre la unitaria `test_outbox_relay.py`.
 - **Contrato:** el pact `pacts/app-paciente-ms-plan-nutricional.json` (consumidor `app-paciente`, interacciones de `GET /planes/...`) lo genera `consumer/test_app_paciente_consume_planes.py` y lo verifica `provider/test_verificar_planes_provider.py` contra la app real sobre PostgreSQL. `test_convenciones_contrato.py` vigila las convenciones.
-- **Cobertura (K4):** medición oficial = capa unitaria, `fail_under = 80` (`pyproject.toml`); la capa unitaria da 81,75 %; según `CLAUDE.md`, la suite completa da alrededor de 89 % (cifra no re-medida aquí). Prohibido `# pragma: no cover` y bajar `fail_under`. Medir una subcarpeta suelta con `--cov` falla aunque sus pruebas pasen.
+- **Cobertura (K4):** medición oficial = capa unitaria, `fail_under = 80` (`pyproject.toml`). Prohibido `# pragma: no cover` y bajar `fail_under`. Medir una subcarpeta suelta con `--cov` falla aunque sus pruebas pasen.
 - No hay linter ni formateador configurados.
 
 ## 16. Trazabilidad
@@ -504,7 +502,7 @@ Medido con `pytest --collect-only` (casos parametrizados incluidos): 537 tests e
 | Catálogo de errores y status (D2, D2.1, S19, S27) | `exception_handlers.py`, `errores_genericos.py` | `test_exception_handlers.py`, `test_errores_y_seguridad.py` |
 | 413 y 415 (S27) | `limites.py` | `tests/unit/presentation/test_limites.py` |
 | 200 con recurso, camelCase (A5, S27) | `schemas/schemas.py`, `mappers.py` | `test_mappers.py`, `tests/integration/test_respuestas_api.py` |
-| `/health` con base y broker (H2) | `routers/health.py` | `test_composicion_de_la_app.py` (no verificado el test exacto) |
+| `/health` con base y broker (H2) | `routers/health.py` | `tests/integration/test_errores_y_seguridad.py` (503 con la base inalcanzable, componente `broker`) |
 | Consul (H1) | `discovery/consul.py` | `tests/unit/infrastructure/test_registro_consul.py` |
 | Auditoría en `-04:00` (S21, S23) | `persistence/auditoria.py`, `reloj.py` | `test_auditoria.py`, `test_reloj.py`, `tests/integration/test_auditoria_api.py` |
 | Contrato con la app del paciente | rutas `GET /planes/...` | `tests/contract/` |
@@ -549,13 +547,13 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **D5 / S18: la receta del plan es una copia instantánea** del catálogo | Cambiar o desactivar una receta del catálogo no altera planes ya armados. El plan no guarda el id de catálogo |
 | **Event-carried state transfer** en `plan_nutricional.actualizado` | El consumidor (producción) reemplaza su réplica sin depender del orden de los eventos |
 | **Un solo `actualizado` por guardado** | Evita ráfagas de eventos al editar el plan en lote |
-| **S2: autenticación activada por defecto** | Regla común; antes los `CLAUDE.md` de `luis/` la daban por apagada |
+| **S2: autenticación activada por defecto** | Regla común del sistema |
 | **S4: pertenencia por el claim `paciente_id`** | El `sub` del token es el usuario, no un `PacienteId` (INC-2, opción A) |
 | **D2: «no encontrado» es 400** con código de entidad; 404 solo para un path inexistente; sin 422 | Regla común de errores del sistema |
 | **200 con el recurso en toda escritura**, camelCase en HTTP; snake_case en eventos | A5/S27 para HTTP; M7 mantiene el estilo del productor Python |
 | **El repositorio hace `flush()` en `guardar`** | Un error de base se traduce a 400/409 antes de responder |
 | **Réplica de asesoramiento sin bloqueo** | Por ahora solo se mantiene; la creación de planes no depende de ella |
-| **INC-5 opción A:** sin adaptador HTTP a ms-pacientes; en P9 se retiró también el puerto `PacienteGateway` con su mock, sin uso | A4 prohíbe HTTP síncrono entre servicios en tiempo de ejecución |
+| **INC-5 opción A:** sin HTTP síncrono entre servicios (A4); no hay puerto ni adaptador hacia ms-pacientes | Los datos de otros servicios llegan por eventos |
 | **Sin Alembic**, scripts SQL aditivos | Decisión heredada; el esquema base lo crea `bd-ms-plan-nutricional.sql` |
 | **Sin contenedor de DI**; routers anotan el puerto ABC | Test unitario vigila la inversión de dependencias |
 
@@ -563,7 +561,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 
 | Desviación | Estado |
 |---|---|
-| **Numeración «BC3»** en README, `CLAUDE.md` y script SQL del servicio; el sistema lo numera BC2 (`../../../CLAUDE.md` §2, K1) | Etiqueta heredada; no afecta el comportamiento |
+| **Numeración «BC3»** en el script `bd-ms-plan-nutricional.sql`; el sistema lo numera BC2 (`../../../CLAUDE.md` §2, K1) | Etiqueta heredada; no afecta el comportamiento |
 | **Sin control de concurrencia optimista** (§14.3): la regla común contempla `CONFLICTO_DE_CONCURRENCIA`, pero aquí no se implementa | Conocida |
 | **`plantilla_origen_id` siempre `null`** en `plan_nutricional.creado`, incluso para un plan creado desde plantilla | Conocida; el catálogo lo lista como campo del evento |
 | **Sin Alembic** (migraciones SQL manuales, aplicadas a mano a bases existentes) | Conocida |

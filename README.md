@@ -418,8 +418,7 @@ porque entonces el servicio tampoco usa el broker.
 
 `ms-plan-nutricional` es **dueño exclusivo** de los datos de BC2 (Plan, Días, Tiempos, Recetas).
 Los datos que **provienen de otros microservicios** llegan por eventos y réplicas locales (A4: no hay
-HTTP síncrono entre servicios). No hay ningún puerto hacia ms-pacientes: el puerto `PacienteGateway` y su
-mock, que ningún caso de uso usaba, se retiraron en P9.
+HTTP síncrono entre servicios). No hay ningún puerto hacia ms-pacientes.
 
 | Dato | Origen | Cómo llega |
 |---|---|---|
@@ -576,8 +575,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d
 uv run pytest tests/integration -v
 ```
 
-**Postman.** La colección propia del servicio se retiró (commit `41b6971`, decisión L59 del
-plan de adecuación). El flujo de plan nutricional contra el sistema levantado lo prueba la
+**Postman.** El servicio no tiene colección propia. El flujo de plan nutricional contra el sistema levantado lo prueba la
 colección común `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
 a través del gateway.
 
@@ -628,7 +626,7 @@ pruebas de integración y los hallazgos.
 | API REST (FastAPI, endpoints, schemas) | Completo — `/planes`, `/catalogo-recetas`, `/plantillas` |
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
 | Mensajería | Outbox + relay, consumidor con inbox, DLX `nurtricenter.events.dlx` y cola `.dlq` (M2/M3) |
-| Datos de pacientes | Sin puerto hacia ms-pacientes (A4). `PacienteGatewayHttp` se quitó en INC-5 (opción A) y el puerto con su mock en P9 |
+| Datos de pacientes | Sin puerto hacia ms-pacientes (A4, INC-5) |
 | Base de datos | DDL en `bd-ms-plan-nutricional.sql` · se crea automáticamente con Docker |
 
 ---
