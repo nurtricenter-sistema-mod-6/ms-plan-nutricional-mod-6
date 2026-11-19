@@ -1,6 +1,0 @@
-@MsProduccionAlimentos.Api_HostAddress = http://localhost:5234
-
-GET {{MsProduccionAlimentos.Api_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

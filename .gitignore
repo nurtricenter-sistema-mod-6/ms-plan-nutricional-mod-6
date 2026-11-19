@@ -1,44 +1,24 @@
-# ---- .NET ----
-[Bb]in/
-[Oo]bj/
-*.user
-*.suo
-.vs/
-TestResults/
-*.trx
-
-# ---- Python ----
-.venv/
-venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# ---- Node ----
-node_modules/
-playwright-report/
-test-results/
-
-# ---- Reportes de cobertura generados ----
-htmlcov*/
-coverage*.xml
 .coverage
 .coverage.*
-**/docs/testing/coverage/
-
-# ---- Entorno / secretos locales ----
 .env
-.env.*
-!.env.example
 .claude/settings.local.json
 
-# ---- Herramientas / IDE / SO ----
-.idea/
-.vscode/
-.codegraph/
-*.log
-Thumbs.db
-.DS_Store
-~$*
+# Reportes de cobertura
+# `htmlcov/` (suite completa) es regenerable y NO se versiona.
+# `htmlcov-unit/` y `coverage-unit.xml` SÍ se versionan: son la evidencia del
+# >= 80 % de la capa unitaria que se entrega con la presentación.
+htmlcov/
+coverage.xml
+
+# Material del video de presentación: solo local, no se versiona.
+video/
+
+# Tooling de git hooks (Husky + lint-staged)
+node_modules/
