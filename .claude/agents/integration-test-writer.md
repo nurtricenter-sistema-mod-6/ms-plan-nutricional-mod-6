@@ -34,11 +34,11 @@ test no es tuyo: es del `test-writer`.
   `catalogo_recetas.py`, `plantillas.py`. Cada uno define su propio `_get_repo`:
   son **funciones distintas con el mismo nombre**, no las sobrescribas.
 - `src/plan_nutricional/presentation/api/exception_handlers.py` — el contrato
-  `excepción de dominio → (status, "codigo")` que verifican tus tests (cuerpo `{codigo, mensaje}`, S19).
+  `excepción de dominio → (status, "codigo")` que verifican tus tests (cuerpo `{codigo, mensaje}`, D2).
 - `src/plan_nutricional/infrastructure/persistence/` — repositorios y modelos
   ORM. `get_db_session` es la **única** hoja compartida de la que dependen los
   tres routers: es el punto de inyección.
-- Todo éxito responde **200 con cuerpo JSON** (S27, nunca 201 ni 204): las
+- Todo éxito responde **200 con cuerpo JSON** (A5, nunca 201 ni 204): las
   creaciones y las escrituras devuelven el agregado padre igual que su GET. Aun
   así, el estado resultante se verifica siempre con un `GET` posterior.
 - Los cuerpos HTTP van en **camelCase** de entrada y de salida (`pacienteId`,

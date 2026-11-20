@@ -135,7 +135,7 @@ def test_finalizar_plan_anota_plan_finalizado_con_su_fecha_fin(construir_plan):
 
 
 def test_cancelar_plan_anota_plan_cancelado_con_la_fecha_que_recibe(construir_plan):
-    # Arrange — S21: la fecha de negocio la decide el caso de uso con el reloj, no el dominio
+    # Arrange — D7: la fecha de negocio la decide el caso de uso con el reloj, no el dominio
     plan = construir_plan()
     plan.extraer_eventos()
 

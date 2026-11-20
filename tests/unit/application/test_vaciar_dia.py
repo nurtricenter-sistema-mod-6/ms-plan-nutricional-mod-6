@@ -1,7 +1,7 @@
 """Pruebas del caso de uso `VaciarDiaUseCase`.
 
-Con la invariante I-P (S18, decisión D4) el plan tiene siempre sus días 1..N:
-`DELETE /planes/{id}/dias/{n}` ya no borra el día, lo vacía (quita sus tiempos de
+Con la invariante I-P el plan tiene siempre sus días 1..N:
+`DELETE /planes/{id}/dias/{n}` no borra el día, lo vacía (quita sus tiempos de
 comida). El repositorio se sustituye por `AsyncMock(spec=PlanNutricionalRepository)`.
 """
 

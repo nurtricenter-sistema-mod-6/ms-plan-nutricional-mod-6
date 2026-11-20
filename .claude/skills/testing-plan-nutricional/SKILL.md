@@ -185,8 +185,7 @@ Start-Process .\htmlcov\index.html
 ```
 
 Cobertura configurada en `pyproject.toml`: mide el paquete `plan_nutricional`
-completo — desde el taller de integración ya no se excluyen `infrastructure/` ni
-`presentation/`; solo se omiten los `__init__.py`.
+completo — no se excluyen `infrastructure/` ni `presentation/`; solo se omiten los `__init__.py`.
 
 **Umbral `fail_under = 80`.** La suite falla si la cobertura baja del mínimo
 exigido. Se aplica a *cualquier* invocación con `--cov`, así que medir una sola
@@ -211,7 +210,7 @@ los recorren las pruebas de integración. Al reportar cobertura, no presentes el
   es `(plan_repo, plantilla_repo, catalogo_repo)`.
 - **Tests dependientes de la fecha actual** → usa fechas fijas.
 - **Cambiar el estado del plan antes de agregarle días** en un builder: un plan
-  no ACTIVO ya no admite cambios (por eso `construir_plan` cambia el estado al
+  no ACTIVO no admite cambios (por eso `construir_plan` cambia el estado al
   final).
 - **Escribir una prueba de integración con mocks** → si hay un `AsyncMock`, no es
   una prueba de integración. Se cambia de carpeta o se quita el mock.

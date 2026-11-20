@@ -69,7 +69,7 @@ async def crear_plantilla(
             duracion_dias=body.duracion_dias,
         )
     )
-    # Se relee para devolver las fechas de auditoría que fijó la persistencia (S23).
+    # Se relee para devolver las fechas de auditoría que fijó la persistencia (D8).
     return plantilla_to_response(await repo.obtener_por_id(plantilla.id) or plantilla)
 
 
@@ -104,7 +104,7 @@ async def agregar_plantilla_dia(
     await uc.ejecutar(
         AgregarPlantillaDiaCommand(plantilla_id=plantilla_id, numero_dia=body.numero_dia)
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
@@ -118,7 +118,7 @@ async def eliminar_plantilla_dia(
     await uc.ejecutar(
         EliminarPlantillaDiaCommand(plantilla_id=plantilla_id, numero_dia=numero_dia)
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
@@ -137,7 +137,7 @@ async def agregar_plantilla_tiempo_comida(
             plantilla_id=plantilla_id, numero_dia=numero_dia, tipo=body.tipo
         )
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
@@ -154,7 +154,7 @@ async def eliminar_plantilla_tiempo_comida(
             plantilla_id=plantilla_id, numero_dia=numero_dia, tipo=tipo
         )
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
@@ -180,7 +180,7 @@ async def agregar_plantilla_receta(
             unidad=body.unidad,
         )
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
@@ -199,5 +199,5 @@ async def eliminar_plantilla_receta(
             plantilla_id=plantilla_id, numero_dia=numero_dia, tipo=tipo, receta_id=receta_id
         )
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))

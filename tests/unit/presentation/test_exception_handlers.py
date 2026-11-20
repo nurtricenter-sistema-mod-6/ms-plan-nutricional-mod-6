@@ -1,8 +1,8 @@
-"""Pruebas de la traducción de errores de dominio a respuestas HTTP (S19).
+"""Pruebas de la traducción de errores de dominio a respuestas HTTP (D2).
 
 `register_exception_handlers(app)` instala el pipeline de errores: cada excepción
 del dominio se convierte en un `JSONResponse` con el cuerpo común del sistema
-`{"codigo": "...", "mensaje": "..."}` (REGLAS D2/S19). Una regla de negocio o una
+`{"codigo": "...", "mensaje": "..."}` (D2). Una regla de negocio o una
 entrada inválida es 400 (nunca 422), un recurso inexistente también 400 (D2) y un
 conflicto 409.
 
@@ -114,7 +114,7 @@ CASOS = [
         409,
         "PLANTILLA_TIEMPO_COMIDA_DUPLICADO",
     ),
-    # 400 — la petición viola una regla de negocio (S19: nunca 422)
+    # 400 — la petición viola una regla de negocio (D2: nunca 422)
     (DiaFueraDeDuracionError(99, 15), 400, "DIA_FUERA_DE_DURACION"),
     (
         FechaInicioFueraDeRangoError(date(9999, 12, 31), date(2000, 1, 1), date(2099, 12, 31)),
@@ -166,7 +166,7 @@ async def test_cada_excepcion_de_dominio_se_traduce_al_status_y_codigo_esperados
 
 
 def test_ninguna_excepcion_de_dominio_se_traduce_a_422():
-    # Act / Assert — S19: las reglas de negocio son 400, nunca 422
+    # Act / Assert — D2: las reglas de negocio son 400, nunca 422
     assert all(status != 422 for _, status, _ in CASOS)
 
 
@@ -470,7 +470,7 @@ async def test_un_dato_que_la_base_rechaza_responde_400_dato_fuera_de_rango():
 async def test_los_errores_genericos_usan_el_codigo_y_mensaje_del_catalogo_comun(
     excepcion, status_esperado, cuerpo_esperado
 ):
-    # Act — REGLAS-MINIMAS §2.2 (D2.1): idénticos en todos los servicios
+    # Act — D2.1: idénticos en todos los servicios
     status, cuerpo, _ = await _responder(excepcion)
 
     # Assert
@@ -603,7 +603,7 @@ async def test_una_violacion_de_un_indice_de_negocio_responde_409_con_el_codigo_
     restriccion, cuerpo_esperado
 ):
     # Arrange — la carrera que el dominio no ve la frena el índice; el cliente recibe el
-    # mismo código que daría la regla de negocio (REGLAS-MINIMAS §2.2, como INC-34 en catering).
+    # mismo código que daría la regla de negocio (D2.1, como en catering).
     excepcion = _violacion_de(restriccion)
 
     # Act
@@ -615,7 +615,7 @@ async def test_una_violacion_de_un_indice_de_negocio_responde_409_con_el_codigo_
 
 
 async def test_una_violacion_de_una_restriccion_sin_codigo_de_negocio_responde_conflicto_de_datos():
-    # Arrange — los días del plan nacen fijos (S18): su índice no tiene regla de API propia
+    # Arrange — los días del plan nacen fijos (I-P): su índice no tiene regla de API propia
     excepcion = _violacion_de("uq_plan_dias_plan_numero")
 
     # Act

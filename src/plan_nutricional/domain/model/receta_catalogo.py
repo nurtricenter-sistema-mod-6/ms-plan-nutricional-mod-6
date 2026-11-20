@@ -19,7 +19,7 @@ class RecetaCatalogo:
     instrucciones: str
     porcion_default: Porcion
     activa: bool
-    # S23: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
+    # D8: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
     fecha_creacion: datetime | None = field(default=None, compare=False)
     fecha_modificacion: datetime | None = field(default=None, compare=False)
 

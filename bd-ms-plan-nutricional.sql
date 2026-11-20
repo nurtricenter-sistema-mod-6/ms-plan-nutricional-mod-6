@@ -1,5 +1,5 @@
 -- =============================================================================
--- SCRIPT DE BASE DE DATOS: ms-plan-nutricional (BC3 – Planificación Nutricional)
+-- SCRIPT DE BASE DE DATOS: ms-plan-nutricional (BC2 – Planificación Nutricional)
 -- Sistema: NUR-TRICENTER – Sistema Integral de Gestión Nutricional
 -- Base de datos: db_plan_nutricional
 --
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS catalogo_recetas (
 
     activa              BOOLEAN         NOT NULL DEFAULT TRUE,
 
-    -- S23: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
+    -- D8: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
     fecha_creacion      TIMESTAMPTZ     NOT NULL,
     fecha_modificacion  TIMESTAMPTZ     NOT NULL,
     created_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS planes_nutricionales (
     -- RecomendacionNutricional (Value Object aplanado)
     recomendacion_texto         TEXT            NOT NULL,
 
-    -- S23: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
+    -- D8: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
     fecha_creacion              TIMESTAMPTZ     NOT NULL,
     fecha_modificacion          TIMESTAMPTZ     NOT NULL,
     created_at                  TIMESTAMPTZ     NOT NULL DEFAULT now(),
@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS plantillas_planes (
     descripcion                 TEXT            NOT NULL,
     duracion_dias               SMALLINT        NOT NULL,   -- 15 o 30
 
-    -- S23: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
+    -- D8: las fija la aplicación (reloj de La Paz). created_at/updated_at son legado.
     fecha_creacion              TIMESTAMPTZ     NOT NULL,
     fecha_modificacion          TIMESTAMPTZ     NOT NULL,
     created_at                  TIMESTAMPTZ     NOT NULL DEFAULT now(),

@@ -145,7 +145,7 @@ async def test_procesar_mensaje_ya_registrado_en_inbox_devuelve_false_sin_reapli
 
 
 async def test_servicio_contratado_sin_paciente_id_no_deja_asesoramiento_ni_inbox(fabrica_sesion):
-    """Con el manejador real: el contrato se valida antes de escribir la réplica (INC-35)."""
+    """Con el manejador real: el contrato se valida antes de escribir la réplica."""
     # Arrange
     contrato_id, message_id = uuid4(), f"it-{uuid4()}"
     cuerpo = json.dumps(
@@ -165,7 +165,7 @@ async def test_servicio_contratado_sin_paciente_id_no_deja_asesoramiento_ni_inbo
 async def test_servicio_contratado_con_paciente_id_en_ceros_va_a_la_dlq_sin_asesoramiento_ni_inbox(
     fabrica_sesion,
 ):
-    """INC-35 (D6, M3): un id en ceros viola el contrato y no deja réplica ni inbox."""
+    """D6, M3: un id en ceros viola el contrato y no deja réplica ni inbox."""
     # Arrange
     contrato_id, message_id = uuid4(), f"it-{uuid4()}"
     cuerpo = json.dumps({

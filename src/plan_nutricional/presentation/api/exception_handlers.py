@@ -1,4 +1,4 @@
-"""Pipeline de errores HTTP (S19, S27): todo error responde `{"codigo": "...", "mensaje": "..."}`.
+"""Pipeline de errores HTTP (D2, D2.1): todo error responde `{"codigo": "...", "mensaje": "..."}`.
 
 Mismo patrón que ms-catering (`presentation/api/errores.py`):
 
@@ -64,8 +64,8 @@ STATUS_POR_CODIGO: dict[str, int] = {
 
 # Índices de la base que respaldan una regla de negocio → (`codigo`, mensaje fijo). Los frena
 # una carrera que el dominio no vio; el cliente recibe el mismo código que la regla (D2.1, igual
-# que INC-34 en ms-catering). Los nombres son los de `bd-ms-plan-nutricional.sql`.
-# `uq_plan_dias_plan_numero` no figura: los días del plan nacen fijos (S18) y no tienen código.
+# que en ms-catering). Los nombres son los de `bd-ms-plan-nutricional.sql`.
+# `uq_plan_dias_plan_numero` no figura: los días del plan nacen fijos (I-P) y no tienen código.
 _ERRORES_POR_RESTRICCION: dict[str, tuple[str, str]] = {
     "uq_catalogo_recetas_nombre": (
         "RECETA_CATALOGO_DUPLICADA",
@@ -96,7 +96,7 @@ _ERRORES_POR_RESTRICCION: dict[str, tuple[str, str]] = {
 # Tipos de error de Pydantic que significan "esto no es un UUID".
 _TIPOS_UUID_INVALIDO = frozenset({"uuid_parsing", "uuid_type", "uuid_version"})
 
-# Excepciones que significan "la base no responde" (S19: 503, no 500).
+# Excepciones que significan "la base no responde" (D2.1: 503, no 500).
 _ERRORES_DE_CONEXION: tuple[type[BaseException], ...] = (
     OSError,  # incluye ConnectionError y TimeoutError
     TimeoutDelPool,

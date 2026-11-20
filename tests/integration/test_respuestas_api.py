@@ -1,4 +1,4 @@
-"""A5 (S27): toda escritura responde 200 con el recurso tal como lo devuelve su GET.
+"""A5: toda escritura responde 200 con el recurso tal como lo devuelve su GET.
 
 Ni 201 ni 204: el cliente no necesita una segunda petición para ver el efecto de la
 primera. Cada test compara el cuerpo de la escritura con el GET del agregado padre
@@ -291,7 +291,7 @@ async def test_agregar_y_eliminar_una_receta_de_la_plantilla_responden_la_planti
 
 
 # ---------------------------------------------------------------------------
-# camelCase en HTTP (A5, S27); los eventos siguen en snake_case (M7)
+# camelCase en HTTP (A5); los eventos siguen en snake_case (M7)
 # ---------------------------------------------------------------------------
 
 async def test_un_cuerpo_en_snake_case_se_rechaza_con_el_campo_en_camel_case(cliente):

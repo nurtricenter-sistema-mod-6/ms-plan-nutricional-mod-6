@@ -2,8 +2,8 @@
 
 Es el caso de uso más simple del microservicio: construye el agregado con la
 factoría del dominio y lo persiste. Antes comprueba que el nombre no esté ocupado:
-la base tiene una restricción única y, sin la comprobación, el duplicado llegaba
-al cliente como un 500 (S19).
+la base tiene una restricción única y, sin la comprobación, el duplicado llegaría
+al cliente como un 500 (D2).
 """
 
 from decimal import Decimal

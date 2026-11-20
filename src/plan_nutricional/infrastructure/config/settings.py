@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://postgres:password@localhost:5434/db_plan_nutricional"
     app_env: str = "development"
     log_level: str = "INFO"
-    # S27 (D2.1): un cuerpo mayor responde 413 SOLICITUD_DEMASIADO_GRANDE. 1 MiB sobra para
+    # D2.1: un cuerpo mayor responde 413 SOLICITUD_DEMASIADO_GRANDE. 1 MiB sobra para
     # cualquier petición de la API (la más grande es la creación de un plan con su necesidad).
     max_tamano_solicitud_bytes: int = 1_048_576
 

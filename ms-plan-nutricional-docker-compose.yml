@@ -3,7 +3,7 @@
 #
 # Requisito: la infraestructura del grupo (Consul, RabbitMQ, api-gateway) levantada antes,
 # porque crea la red nurtricenter_net:
-#   cd ../../ms-api-gateway && docker compose up -d --build   (o el sistema completo: docker-compose.sistema.yml)
+#   en el repositorio ms-api-gateway: docker compose up -d --build   (o el sistema completo: docker-compose.sistema.yml)
 #
 # Levantar:
 #   docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build

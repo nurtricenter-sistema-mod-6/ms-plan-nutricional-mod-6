@@ -74,7 +74,7 @@ def construir_plan(necesidad):
             necesidad=necesidad,
             recomendacion=RecomendacionNutricional(texto="Dieta hipocalórica"),
         )
-        # El estado se cambia al final: un plan no ACTIVO ya no admite cambios.
+        # El estado se cambia al final: un plan no ACTIVO no admite cambios.
         if estado is not EstadoPlan.ACTIVO:
             plan.cambiar_estado(estado, FECHA_INICIO)
         return plan
@@ -109,7 +109,7 @@ def construir_plantilla():
 
 
 # ---------------------------------------------------------------------------
-# Reloj del negocio (S21)
+# Reloj del negocio (D7)
 # ---------------------------------------------------------------------------
 
 class RelojFijo(Reloj):

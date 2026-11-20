@@ -4,7 +4,7 @@ Las pruebas unitarias ya comprueban que el dominio lanza la excepción correcta.
 Lo que aquí se verifica es lo que ninguna de ellas puede ver:
 
 1. Que `presentation/api/exception_handlers.py` traduce cada excepción de dominio
-   al **status HTTP y al `codigo`** del cuerpo común `{codigo, mensaje}` (S19):
+   al **status HTTP y al `codigo`** del cuerpo común `{codigo, mensaje}` (D2):
    regla de negocio, entrada inválida o recurso inexistente 400 (nunca 422; D2: el
    404 queda solo para un path que no existe) y conflicto 409.
 2. Que tras un error **no queda nada escrito** en la base — es decir, que el

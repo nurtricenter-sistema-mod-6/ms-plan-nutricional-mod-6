@@ -36,10 +36,10 @@ class RecetaCatalogoORM(Base):
 
     activa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    # D8: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
     fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # Legado (antes de S23): se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
+    # Legado: se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -68,10 +68,10 @@ class PlanNutricionalORM(Base):
 
     recomendacion_texto: Mapped[str] = mapped_column(Text, nullable=False)
 
-    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    # D8: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
     fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # Legado (antes de S23): se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
+    # Legado: se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -151,10 +151,10 @@ class PlantillaPlanORM(Base):
     descripcion: Mapped[str] = mapped_column(Text, nullable=False)
     duracion_dias: Mapped[int] = mapped_column(SmallInteger, nullable=False)
 
-    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    # D8: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
     fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # Legado (antes de S23): se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
+    # Legado: se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

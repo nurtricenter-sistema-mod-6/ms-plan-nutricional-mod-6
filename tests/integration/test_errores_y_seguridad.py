@@ -1,13 +1,13 @@
-"""Pruebas de integración del pipeline de errores (S19), la autenticación (S2), la
-pertenencia por `paciente_id` (S4, decisión D7) y el `/health` (H2).
+"""Pruebas de integración del pipeline de errores (D2), la autenticación (S2), la
+pertenencia por `paciente_id` (S4) y el `/health` (H2).
 
 Todo pasa por la app FastAPI real sobre PostgreSQL, con el cliente de
 `conftest.py`: autenticación activada y token de `admin` por defecto. Cada test
 que necesita otro usuario manda su propio token con `emitir_token`.
 
 - **Ningún 500 por entrada del cliente**: un catálogo de peticiones malformadas
-  debe responder 4xx con el cuerpo `{codigo, mensaje}`. Incluye los 500 reales que
-  había antes de S19: nombre duplicado en catálogo o plantilla (restricción única),
+  debe responder 4xx con el cuerpo `{codigo, mensaje}`. Incluye los casos que la base
+  rechaza: nombre duplicado en catálogo o plantilla (restricción única),
   textos más largos que su columna y números que desbordan `Numeric(10,2)`.
 - **Seguridad**: 401 sin token, 403 por rol, 403 de paciente sin `paciente_id` o
   sobre un plan ajeno, y 200 sobre el propio.
@@ -73,7 +73,7 @@ def _assert_cuerpo_de_error(respuesta, status: int, codigo: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# S19 — ninguna entrada realista del cliente produce un 500
+# D2 — ninguna entrada realista del cliente produce un 500
 # ---------------------------------------------------------------------------
 
 def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str]]:
@@ -172,14 +172,14 @@ def _peticiones_malformadas(plan_id: str) -> list[tuple[str, str, dict, int, str
                                           "duracionDias": 15}}, 400, "SOLICITUD_INVALIDA"),
         ("POST", "/plantillas", {"json": {"nombre": "P", "descripcion": "d",
                                           "duracionDias": 7}}, 400, "VALOR_INVALIDO"),
-        # S26: fecha extrema y paciente en ceros son 400 con su código, nunca 500 ni un 201.
+        # I-P1, I-P2: fecha extrema y paciente en ceros son 400 con su código, nunca 500 ni un 201.
         ("POST", "/planes", {"json": {**cuerpo_plan(str(uuid4())), "fechaInicio": "9999-12-31"}},
          400, "FECHA_INICIO_FUERA_DE_RANGO"),
         ("POST", "/planes", {"json": cuerpo_plan("00000000-0000-0000-0000-000000000000")},
          400, "ID_INVALIDO"),
         ("PUT", "/planes", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
         ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
-        # L50 #20: sin redirección 307 por la barra final; ese path no existe.
+        # Sin redirección 307 por la barra final; ese path no existe.
         ("GET", "/planes/", {}, 404, "RECURSO_NO_ENCONTRADO"),
     ]
 
@@ -266,7 +266,7 @@ async def test_una_violacion_real_del_indice_de_nombre_de_catalogo_responde_su_c
 ):
     """La carrera que el caso de uso no ve: dos inserciones con el mismo nombre llegan a la
     base. El `IntegrityError` real de asyncpg trae el nombre del índice y el pipeline responde
-    `RECETA_CATALOGO_DUPLICADA`, no `CONFLICTO_DE_DATOS` (D2.1, como INC-34 en catering)."""
+    `RECETA_CATALOGO_DUPLICADA`, no `CONFLICTO_DE_DATOS` (D2.1, como en catering)."""
     # Arrange
     nombre = f"Receta {uuid4()}"
     async with fabrica_sesion() as session:
@@ -359,7 +359,7 @@ async def test_un_cuerpo_mayor_que_el_maximo_devuelve_413_sin_llegar_al_endpoint
 
 
 # ---------------------------------------------------------------------------
-# S19 / H2 — 503 con la base o el broker inalcanzables, y 500 residual
+# D2.1 / H2 — 503 con la base o el broker inalcanzables, y 500 residual
 # ---------------------------------------------------------------------------
 
 async def test_con_la_base_inalcanzable_un_endpoint_y_el_health_devuelven_503(cliente):

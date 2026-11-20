@@ -14,6 +14,5 @@ class CambiarEstadoPlanUseCase:
         if plan is None:
             raise PlanNoEncontradoError(cmd.plan_id)
 
-        # S21: la fecha de negocio (p. ej. `cancelado_el`) es la de hoy en La Paz.
         plan.cambiar_estado(cmd.nuevo_estado, self._reloj.hoy_negocio())
         await self._repo.guardar(plan)

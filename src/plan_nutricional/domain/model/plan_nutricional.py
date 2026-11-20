@@ -25,7 +25,7 @@ from plan_nutricional.domain.exceptions.plan_exceptions import (
     TransicionEstadoInvalidaError,
 )
 
-# I-P2 (S26): rango de fechas admitido, el mismo de ms-catering (I-C2). Se valida antes de
+# I-P2: rango de fechas admitido, el mismo de ms-catering (I-C2). Se valida antes de
 # cualquier `timedelta` para que una fecha extrema nunca llegue a OverflowError (500).
 FECHA_INICIO_MINIMA = date(2000, 1, 1)
 FECHA_INICIO_MAXIMA = date(2099, 12, 31)
@@ -36,13 +36,13 @@ FECHA_INICIO_MAXIMA = date(2099, 12, 31)
 # ---------------------------------------------------------------------------
 
 class PlanNutricional:
-    """Aggregate Root de BC3 – Planificación Nutricional.
+    """Aggregate Root de BC2 – Planificación Nutricional.
 
     Único punto de entrada para crear y modificar el plan alimenticio de un paciente.
     Controla el ciclo de vida de PlanDia → TiempoComida → Receta y protege todas
     las invariantes del agregado.
 
-    I-P (S18, decisión D4): el plan tiene siempre exactamente los días 1..N, con N la
+    I-P: el plan tiene siempre exactamente los días 1..N, con N la
     duración (15 o 30). `crear` los genera vacíos; no se agregan ni se borran días,
     solo se llenan o se vacían.
     """
@@ -63,7 +63,7 @@ class PlanNutricional:
         # I-P1 (D6): el paciente es obligatorio; un UUID en ceros es un dato faltante, no un id.
         if paciente_id is None or paciente_id.int == 0:
             raise IdInvalidoError("paciente_id")
-        # I-P2 (S26)
+        # I-P2
         if not (FECHA_INICIO_MINIMA <= fecha_inicio <= FECHA_INICIO_MAXIMA):
             raise FechaInicioFueraDeRangoError(fecha_inicio, FECHA_INICIO_MINIMA, FECHA_INICIO_MAXIMA)
         plan_id = uuid4()
@@ -79,7 +79,7 @@ class PlanNutricional:
         instance._recomendacion = recomendacion
         instance._fecha_creacion = None
         instance._fecha_modificacion = None
-        # I-P (S18): el plan nace con sus N días, vacíos.
+        # I-P: el plan nace con sus N días, vacíos.
         instance._dias: list[PlanDia] = [
             PlanDia.crear(plan_id=plan_id, numero_dia=numero)
             for numero in range(1, duracion.dias + 1)
@@ -158,7 +158,7 @@ class PlanNutricional:
     def dias(self) -> list[PlanDia]:
         return list(self._dias)
 
-    # S23: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
+    # D8: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
     @property
     def fecha_creacion(self) -> datetime | None:
         return self._fecha_creacion
@@ -235,7 +235,7 @@ class PlanNutricional:
         self._recomendacion = RecomendacionNutricional(texto=texto)
 
     def cambiar_estado(self, nuevo_estado: EstadoPlan, hoy: date) -> None:
-        """`hoy` es la fecha de negocio (America/La_Paz) que el caso de uso toma del reloj (S21)."""
+        """`hoy` es la fecha de negocio (America/La_Paz) que el caso de uso toma del reloj (D7)."""
         transiciones_validas: dict[EstadoPlan, set[EstadoPlan]] = {
             EstadoPlan.ACTIVO: {EstadoPlan.FINALIZADO, EstadoPlan.CANCELADO},
             EstadoPlan.FINALIZADO: set(),

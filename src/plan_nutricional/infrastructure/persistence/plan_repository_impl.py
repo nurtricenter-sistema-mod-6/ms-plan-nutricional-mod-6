@@ -134,7 +134,7 @@ class PlanNutricionalRepositoryImpl(PlanNutricionalRepository):
                     ocurrido_en=mensaje.ocurrido_en,
                 )
             )
-        # S19: el flush ocurre dentro de la petición. Una restricción o un valor que la base
+        # D2: el flush ocurre dentro de la petición. Una restricción o un valor que la base
         # rechaza (texto con NUL, número fuera de rango) llega al cliente como 400/409 y no
         # como un 2xx falso: con FastAPI < 0.121 el commit de `get_db_session` corre después
         # de enviar la respuesta.
@@ -213,7 +213,7 @@ class PlanNutricionalRepositoryImpl(PlanNutricionalRepository):
                 receta_orm.porcion_unidad = receta.porcion.unidad
 
     async def obtener_por_id(self, id: UUID) -> PlanNutricional | None:
-        # A5 (S27): `populate_existing` relee las filas aunque ya estén en la sesión; así,
+        # A5: `populate_existing` relee las filas aunque ya estén en la sesión; así,
         # tras un comando, se devuelve lo que guardó PostgreSQL (p. ej. Numeric con su escala)
         # y no los valores tal como los mandó el cliente.
         stmt = (

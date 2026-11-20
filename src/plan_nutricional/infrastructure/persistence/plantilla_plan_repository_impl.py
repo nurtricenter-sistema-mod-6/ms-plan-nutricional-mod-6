@@ -115,7 +115,7 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
             )
             orm.dias = [_plantilla_dia_to_orm(d) for d in plantilla.dias]
             self._session.add(orm)
-            await self._session.flush()  # S19: ver PlanNutricionalRepositoryImpl.guardar
+            await self._session.flush()  # ver PlanNutricionalRepositoryImpl.guardar
             return
 
         existing.nombre = plantilla.nombre
@@ -168,7 +168,7 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
                 receta_orm.porcion_unidad = receta.porcion.unidad
 
     async def obtener_por_id(self, id: UUID) -> PlantillaPlan | None:
-        # A5 (S27): `populate_existing` relee las filas aunque ya estén en la sesión; así,
+        # A5: `populate_existing` relee las filas aunque ya estén en la sesión; así,
         # tras un comando, se devuelve lo que guardó PostgreSQL (p. ej. Numeric con su escala)
         # y no los valores tal como los mandó el cliente.
         stmt = (

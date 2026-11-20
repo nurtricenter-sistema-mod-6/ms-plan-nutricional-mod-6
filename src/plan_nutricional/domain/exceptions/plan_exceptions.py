@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 
 class PlanNutricionalDomainError(Exception):
-    """Base de los errores de negocio. `codigo` es el que viaja en `{codigo, mensaje}` (S19)."""
+    """Base de los errores de negocio. `codigo` es el que viaja en `{codigo, mensaje}` (D2)."""
 
     codigo = "REGLA_DE_NEGOCIO"
 

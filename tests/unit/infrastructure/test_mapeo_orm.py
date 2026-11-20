@@ -2,7 +2,7 @@
 
 Las funciones `_x_to_orm` / `_x_from_orm` construyen objetos ORM en memoria: no hacen I/O.
 Lo que se verifica aquí es que la jerarquía viaja completa en ambos sentidos y que las
-fechas de auditoría (S23) vuelven al dominio. Que el SQL sea correcto lo cubren las
+fechas de auditoría (D8) vuelven al dominio. Que el SQL sea correcto lo cubren las
 pruebas de integración.
 """
 from datetime import datetime, timezone

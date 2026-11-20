@@ -40,8 +40,8 @@ Lo que decide la frontera no es la capa, sino el **I/O**. Un mapper es una
 función pura y se prueba como tal aunque viva en `presentation/`; el cuerpo de
 un endpoint necesita una petición real y una sesión, y por eso es integración.
 
-Desde el taller de integración, `infrastructure/` y `presentation/` **ya no están
-excluidas** de la medición de cobertura en `pyproject.toml`.
+`infrastructure/` y `presentation/` **no están excluidas** de la medición de
+cobertura en `pyproject.toml`.
 
 ---
 
@@ -440,27 +440,24 @@ sigue siendo el paquete entero. **La medición oficial es siempre `tests/unit`
 completo.**
 
 `.coverage`, `htmlcov/`, `htmlcov-unit/` y `coverage-unit.xml` **no se versionan**:
-el `.gitignore` de la raíz ignora `htmlcov*/` y `coverage*.xml`, y son regenerables
+el `.gitignore` ignora `htmlcov*/` y `coverage*.xml`, y son regenerables
 con el comando de §7.1.
 
 ---
 
 
-## 8. Hallazgo documentado (resuelto en INC-22)
+## 8. Cuando un test revela un bug
 
-Al enumerar las ramas de los casos de uso apareció una **asimetría real de
-comportamiento**: una receta desactivada no se podía añadir a mano a un plan
-(`agregar_receta_desde_catalogo.py` lanza `RecetaCatalogoInactivaError`), pero sí
-entraba si el plan se generaba desde una plantilla (`crear_plan_desde_plantilla.py`
-no miraba `activa`).
+Si un test muestra que el código contradice la especificación, no se toca `src/`
+para hacerlo pasar: primero se fija el comportamiento actual con un test de
+caracterización y se aplica el protocolo de incoherencias de `CLAUDE.md`. Cuando el
+usuario decide, el test se reescribe con el comportamiento esperado, se ve en rojo
+y recién entonces se corrige el código.
 
-Primero se fijó el comportamiento con un test de caracterización, sin tocar el
-código de producción. El usuario decidió unificar el criterio (INC-22, opción A):
-el test se reescribió de forma deliberada como
-`test_una_receta_inactiva_del_catalogo_aborta_la_creacion_sin_persistir`, se vio en
-rojo y después `CrearPlanDesdePlantillaUseCase` pasó a comprobar `activa`, igual
-que los otros dos casos de uso. Ese es el recorrido que debe hacer una prueba de
-regresión.
+Ejemplo vigente: I-C2 (una receta de catálogo inactiva no entra a un plan) la
+comprueban los tres casos de uso que leen el catálogo, incluido
+`CrearPlanDesdePlantillaUseCase`; lo fija
+`test_una_receta_inactiva_del_catalogo_aborta_la_creacion_sin_persistir`.
 
 ---
 
@@ -591,7 +588,7 @@ PATCH  /planes/{id}/recomendacion                          → 200  el plan + GE
 PATCH  /planes/{id}/estado           {nuevoEstado: FINALIZADO} → 200  el plan + GET lo confirma
 ```
 
-Toda escritura responde 200 con el plan tal como lo devuelve su GET (S27, nunca
+Toda escritura responde 200 con el plan tal como lo devuelve su GET (A5, nunca
 201 ni 204), y los cuerpos van en camelCase; `test_respuestas_api.py` compara
 cada escritura con su GET.
 
@@ -602,7 +599,7 @@ regla y comprueba el status y el `codigo` devueltos:
 |---|---|
 | Obtener un plan inexistente | 400 `PLAN_NO_ENCONTRADO` |
 | Agregar un tiempo de comida a un plan inexistente | 400 `PLAN_NO_ENCONTRADO` |
-| `POST /planes/{id}/dias` (ya no existe, S18) | 404 `RECURSO_NO_ENCONTRADO` |
+| `POST /planes/{id}/dias` (no existe: los días nacen con el plan, I-P) | 404 `RECURSO_NO_ENCONTRADO` |
 | Agregar un tiempo de comida duplicado | 409 `TIEMPO_COMIDA_DUPLICADO` |
 | Agregar una receta con nombre duplicado en mayúsculas | 409 `RECETA_DUPLICADA` |
 | Agregar un tiempo de comida a un plan FINALIZADO / vaciar un día de un plan CANCELADO | 409 `PLAN_NO_MODIFICABLE` |
@@ -720,8 +717,7 @@ El conteo es idéntico antes y después, por muchas veces que se repita.
 
 El servicio no tiene colección propia de Postman. El flujo de plan nutricional contra el sistema levantado lo
 prueba la colección común
-`ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
-a través del gateway.
+`NUR-TRICENTER-Defensa` del repositorio `ms-api-gateway`, a través del gateway.
 
 ## 11. Contract testing con Pact
 
@@ -754,11 +750,11 @@ app-paciente ────────────▶ ms-plan-nutricional     ✅
   GET /planes/{id}            → 400 {codigo: PLAN_NO_ENCONTRADO, mensaje} (plan inexistente)
 ```
 
-Los cuerpos del pact van en camelCase, como la API (S27).
+Los cuerpos del pact van en camelCase, como la API (A5).
 
 - **`app-paciente`** es un consumer simulado: la app móvil del paciente (HU-18).
   Su cliente, `ClientePlanes`, vive en `tests/contract/consumer/cliente_planes.py`.
-- ms-plan-nutricional no consume ningún endpoint de otro servicio. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
+- ms-plan-nutricional no consume ningún endpoint de otro servicio. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios.
 
 ### 11.3 Cómo se verifica el provider sin ensuciar la base
 

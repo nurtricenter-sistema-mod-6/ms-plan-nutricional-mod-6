@@ -6,7 +6,7 @@
 Por ahora solo se lleva la réplica local; la creación de planes no se bloquea con ella.
 
 Un payload que viola el contrato (id ausente, mal formado o en ceros, `fechaInicio` ausente o
-inválida) lanza `ValueError` antes de tocar la base: el consumidor lo manda a la DLQ (D6, M3, INC-35).
+inválida) lanza `ValueError` antes de tocar la base: el consumidor lo manda a la DLQ (D6, M3).
 """
 from datetime import date
 
@@ -31,7 +31,7 @@ def _fecha_requerida(payload: dict, *nombres: str) -> date:
 async def servicio_contratado(session: AsyncSession, payload: dict) -> None:
     if campo(payload, "tipoServicio", "tipo_servicio") != _ASESORAMIENTO:
         return
-    # Todo el contrato se valida antes de tocar la sesión (INC-35).
+    # Todo el contrato se valida antes de tocar la sesión.
     contrato_id = uuid_requerido(payload, "contratoId", "contrato_id")
     paciente_id = uuid_requerido(payload, "pacienteId", "paciente_id")
     fecha_inicio = _fecha_requerida(payload, "fechaInicio", "fecha_inicio")

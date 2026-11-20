@@ -4,7 +4,7 @@ Lo que aquí se verifica no lo puede ver una prueba unitaria: que el estado
 **sobrevive de una petición HTTP a la siguiente** porque de verdad se escribió en
 PostgreSQL, y que el mapeo dominio ↔ ORM reconstruye la jerarquía completa
 plan → día → tiempo de comida → receta. El plan nace con sus días 1..N vacíos
-(invariante I-P, S18): no se agregan días, se llenan.
+(invariante I-P): no se agregan días, se llenan.
 
 Por eso el test principal es uno solo y largo: partirlo en pedazos rompería
 justamente lo que se quiere demostrar, que es la continuidad del estado.
@@ -63,7 +63,7 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente):
     assert [d["numeroDia"] for d in plan["dias"]] == list(range(1, 16))
     assert all(d["tiemposComida"] == [] for d in plan["dias"])
 
-    # Act / Assert — 2. (ya no hay paso "agregar día") 3. Agregar un tiempo de comida a ese día
+    # Act / Assert — 2. Agregar un tiempo de comida a ese día
     respuesta = await cliente.post(
         f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"}
     )

@@ -222,7 +222,7 @@ def campo(payload: dict, *nombres: str):
 
 
 def uuid_requerido(payload: dict, *nombres: str) -> UUID:
-    """Id obligatorio del contrato del evento (D6, M3, INC-35).
+    """Id obligatorio del contrato del evento (D6, M3).
 
     Ausente, mal formado o en ceros es una violación del contrato: `ValueError`, que
     `procesar` convierte en `MensajeInvalidoError` y manda directo a la DLQ.

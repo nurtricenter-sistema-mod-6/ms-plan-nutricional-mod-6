@@ -1,6 +1,6 @@
 """Reglas de los manejadores que no necesitan persistencia.
 
-Los casos que violan el contrato (INC-35, D6/M3) se prueban sin sesión: el manejador debe
+Los casos que violan el contrato (D6/M3) se prueban sin sesión: el manejador debe
 rechazar el payload con `ValueError` antes de tocar la base, y el consumidor lo manda a la DLQ.
 """
 import pytest

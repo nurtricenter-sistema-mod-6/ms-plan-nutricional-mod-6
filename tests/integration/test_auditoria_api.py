@@ -1,4 +1,4 @@
-"""Fechas de auditoría (S23, decisión D6): `fecha_creacion` y `fecha_modificacion`.
+"""Fechas de auditoría (D8): `fecha_creacion` y `fecha_modificacion`.
 
 Las fija la capa de persistencia (`infrastructure/persistence/auditoria.py`, un
 `before_flush` con el reloj de La Paz), nunca un handler. Se guardan como instante

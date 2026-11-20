@@ -20,7 +20,7 @@ class CrearPlanDesdePlantillaUseCase:
     """Genera un PlanNutricional para un paciente a partir de una PlantillaPlan,
     llenando sus días (el plan ya nace con los días 1..N, I-P) con los tiempos y
     recetas de la plantilla, resolviendo cada receta contra el catálogo (copia
-    instantánea, decisión D5). El plan resultante queda ACTIVO y por lo tanto
+    instantánea, K5). El plan resultante queda ACTIVO y por lo tanto
     personalizable con los demás casos de uso de PlanNutricional.
     """
 
@@ -63,7 +63,7 @@ class CrearPlanDesdePlantillaUseCase:
                         raise RecetaCatalogoNoEncontradaError(
                             plantilla_receta.receta_catalogo_id
                         )
-                    # I-C2 (INC-22): una receta de catálogo inactiva no entra al plan,
+                    # I-C2: una receta de catálogo inactiva no entra al plan,
                     # tampoco desde una plantilla. Cruza dos agregados, por eso vive aquí.
                     if not receta_catalogo.activa:
                         raise RecetaCatalogoInactivaError(plantilla_receta.receta_catalogo_id)

@@ -1,4 +1,4 @@
-"""Regla de las fechas de auditoría (S23) en `auditoria._auditar`, sin base de datos.
+"""Regla de las fechas de auditoría (D8) en `auditoria._auditar`, sin base de datos.
 
 Se usa una `Session` real de SQLAlchemy **sin motor**: guarda objetos en su mapa de
 identidad y calcula qué está nuevo, modificado o borrado, pero nunca hace I/O. No es un

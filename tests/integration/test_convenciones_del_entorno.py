@@ -249,7 +249,7 @@ def test_las_pruebas_no_dependen_de_la_fecha_actual():
 def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
     """Un 409 a secas no distingue `TIEMPO_COMIDA_DUPLICADO` de `PLAN_NO_MODIFICABLE`.
 
-    El `codigo` del cuerpo `{codigo, mensaje}` (S19) es el contrato que produce
+    El `codigo` del cuerpo `{codigo, mensaje}` (D2) es el contrato que produce
     `exception_handlers.py`, y es lo que estas pruebas existen para verificar.
     """
     # Arrange
@@ -257,7 +257,7 @@ def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
     contenido = archivo.read_text(encoding="utf-8")
 
     # Act
-    # S19: el cuerpo de error es {codigo, mensaje}; el código es lo que antes era "tipo".
+    # D2: el cuerpo de error es {codigo, mensaje}.
     comprobaciones_de_tipo = contenido.count('["codigo"]')
     comprobaciones_de_status = contenido.count("status_code ==")
 
@@ -266,10 +266,3 @@ def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
         f"Solo {comprobaciones_de_tipo} comprobaciones de `tipo` frente a "
         f"{comprobaciones_de_status} de status: se está verificando el status a secas."
     )
-
-
-# ---------------------------------------------------------------------------
-# Regla 4 (retirada en P8d, decisión del usuario L59): la colección propia del servicio se
-# eliminó en el commit 41b6971; el flujo de plan-nutricional lo prueba la colección del sistema
-# `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
-# ---------------------------------------------------------------------------

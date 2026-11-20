@@ -1,36 +1,48 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guía para Claude Code en este repositorio. Es autosuficiente: las reglas comunes del sistema que aplican
+aquí están resumidas abajo.
 
 ## Qué es esto
 
-`ms-plan-nutricional` — microservicio del BC2 (Planificación Nutricional) del sistema NUR-TRICENTER. FastAPI + SQLAlchemy async + PostgreSQL, Python >= 3.12, gestionado con **uv** (no pip, no poetry).
+`ms-plan-nutricional`: microservicio del **BC2 Plan nutricional** del sistema NUR-TRICENTER. FastAPI +
+SQLAlchemy async + PostgreSQL 15 + aio-pika, Python >= 3.12, gestionado con **uv** (no pip, no poetry).
 
-La documentación del proyecto está en español y los nombres de test también. Mantén ese idioma.
+| Aspecto | Valor |
+|---|---|
+| Puerto | host **8010** → contenedor 8000 (`uv run fastapi dev main.py` en el host usa 8000) |
+| Base de datos | `db_plan_nutricional`, puerto host **5434** |
+| Nombre en Consul (H1) | `ms-plan-nutricional` |
+| Prefijo en el gateway | `/plan-nutricional/**` (el gateway reenvía quitando el prefijo) |
+| Cola (M1, M2) | `ms-plan-nutricional.eventos` con DLQ `ms-plan-nutricional.eventos.dlq` |
+| Publica | `plan_nutricional.creado`, `.actualizado`, `.finalizado`, `.cancelado` |
+| Consume | `servicio.contratado`, `contrato.cancelado` (réplica `asesoramientos_habilitados`) |
+
+El diseño completo (21 secciones) está en `docs/DESIGN.md`; las pruebas, en `tests/README.md`.
+La documentación y los nombres de test están en español: mantené ese idioma.
 
 ## Comandos
 
 ```bash
-uv sync                                              # instalar (incluye grupo dev)
-
-docker compose -f ms-plan-nutricional-docker-compose.yml up -d   # solo la BD
-uv run fastapi dev main.py                           # API en el host → :8000, docs en /docs
+uv sync                                                          # instalar (incluye grupo dev)
+docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db   # solo la BD
+uv run fastapi dev main.py                                       # API en el host → :8000, docs en /docs
 
 uv run pytest -q                                     # suite completa
 uv run pytest tests/unit -q                          # unitarias (no necesitan BD)
-uv run pytest -m integration -v                      # integración (necesita BD)
+uv run pytest -m integration -v                      # integración (necesita BD; se omiten sin ella)
+uv run pytest -m contract -v                         # contrato (Pact)
 uv run pytest tests/unit/domain/test_plan_nutricional.py::test_X -v   # un test
-uv run pytest -k "duplicado" -v                      # filtrar por nombre
 ```
 
-Cobertura — hay **dos** mediciones y no son intercambiables:
+Cobertura: hay **dos** mediciones y no son intercambiables.
 
 ```bash
-# OFICIAL (requisito del taller, >= 80 %): capa unitaria, sin BD. Da ~82 %.
+# OFICIAL (>= 80 %): capa unitaria, sin BD.
 uv run pytest tests/unit --cov --cov-report=term-missing \
     --cov-report=html:htmlcov-unit --cov-report=xml:coverage-unit.xml
 
-# Suite completa con PostgreSQL levantado. Da ~89 %.
+# Suite completa con PostgreSQL levantado.
 uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 ```
 
@@ -38,89 +50,213 @@ No hay linter ni formateador configurados.
 
 ## Trampas del entorno
 
-- **La BD escucha en el puerto 5434**, no en el 5432 — se eligió para no chocar con otros microservicios del diplomado. El default de `Settings.database_url` ya lo refleja.
-- **La API está dockerizada** (`plan_nutricional_api`, puerto 8010, `AUTH_HABILITADA=true`) y necesita la red `nurtricenter_net`, que crea el compose de `../../ms-api-gateway` (Consul + RabbitMQ + gateway). En el host (`uv run fastapi dev main.py`) Consul y RabbitMQ quedan desactivados por defecto (los activan `CONSUL_URL` y `RABBITMQ_URL`), pero la **autenticación está activada por defecto** (REGLAS S2): apagarla exige `AUTH_HABILITADA=false`, solo en desarrollo. Con rol `paciente`, la pertenencia se comprueba con el claim `paciente_id` (S4).
-- **Mensajería**: cada `guardar()` del repo de planes inserta en `outbox` los eventos del agregado (misma sesión). Una BD creada antes necesita `migraciones/001_mensajeria.sql` y `migraciones/002_auditoria.sql` una vez (ambos aditivos).
-- **Dead letters**: la cola `ms-plan-nutricional.eventos` se declara con DLX `nurtricenter.events.dlx` y `.dlq`. Si ya existía sin argumentos, hay que borrarla una vez (PRECONDITION_FAILED).
-- **FastAPI < 0.121**: el commit de `get_db_session` corre después de enviar la respuesta. Por eso los repositorios hacen `flush()` dentro de `guardar()`: así un error de la base es un 400/409 y no un 2xx falso.
+- **La BD escucha en el 5434**, no en el 5432, para no chocar con otros servicios. El default de
+  `Settings.database_url` ya lo refleja.
+- **La API dockerizada** (`plan_nutricional_api`, `AUTH_HABILITADA=true`) necesita la red `nurtricenter_net`,
+  que crea el compose del repositorio `ms-api-gateway` (Consul, RabbitMQ y gateway). En el host, Consul y
+  RabbitMQ quedan desactivados por defecto (los activan `CONSUL_URL` y `RABBITMQ_URL`), pero la
+  **autenticación está activada** (S2): apagarla exige `AUTH_HABILITADA=false`, solo en desarrollo.
+- **Base existente**: necesita `migraciones/001_mensajeria.sql` y `migraciones/002_auditoria.sql` una vez
+  (ambos aditivos). Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`.
+- **Cola existente sin dead letter**: RabbitMQ no cambia los argumentos de una cola declarada; hay que
+  borrarla una vez (PRECONDITION_FAILED).
+- **FastAPI < 0.121**: el commit de `get_db_session` corre después de enviar la respuesta. Por eso los
+  repositorios hacen `flush()` dentro de `guardar()`: un error de la base es 400/409 y no un 2xx falso.
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
-- **`fail_under = 80` aplica a cualquier invocación con `--cov`**, así que medir una subcarpeta suelta (`tests/unit/domain --cov`) falla aunque sus tests pasen: el denominador sigue siendo el paquete entero. La medición oficial es `tests/unit` completo.
-- **`htmlcov-unit/` y `coverage-unit.xml` no se versionan** (el `.gitignore` de la raíz ignora `htmlcov*/` y `coverage*.xml`): se regeneran localmente con el comando de arriba.
+- **`fail_under = 80` aplica a cualquier invocación con `--cov`**: medir una subcarpeta suelta falla aunque
+  sus tests pasen. La medición oficial es `tests/unit` completo.
+- `htmlcov*/` y `coverage*.xml` no se versionan: se regeneran con el comando de arriba.
+- `docker compose down -v` borra el volumen de la base: no hacerlo.
 
 ## Arquitectura
 
-Clean Architecture + DDD + CQRS ligero. Dependencias hacia adentro: `presentation → application → domain`. El dominio es Python puro, sin FastAPI ni SQLAlchemy.
+Clean Architecture + DDD + CQRS ligero. Dependencias hacia adentro: `presentation → application → domain`,
+con `infrastructure` implementando los puertos. El dominio es Python puro: no importa FastAPI, SQLAlchemy
+ni aio-pika.
 
 ```
 src/plan_nutricional/
-├── domain/          model/ (3 Aggregate Roots + entidades + VOs + enums), exceptions/, repositories/ (puertos ABC)
-├── application/     commands/ y queries/ (dataclasses frozen), use_cases/ (una clase por caso de uso)
-├── infrastructure/  persistence/ (ORM + impl. de los 3 repos), config/settings.py (sin puerto hacia ms-pacientes, A4)
-└── presentation/    api/routers/ (3), api/schemas/ (Pydantic + mappers), exception_handlers.py, main.py
+├── domain/          model/ (3 Aggregate Roots + entidades + VOs + enums + eventos), exceptions/, repositories/ (puertos ABC)
+├── application/     commands/ y queries/ (dataclasses frozen), use_cases/ (una clase por caso de uso), reloj.py (puerto)
+├── infrastructure/  persistence/ (ORM, repos, auditoría), messaging/ (outbox, consumidor), discovery/, config/
+└── presentation/    api/routers/, api/schemas/ (Pydantic + mappers), exception_handlers.py, security.py, main.py
 ```
 
-Tres Aggregate Roots: `PlanNutricional` (el principal, con ciclo de vida), `RecetaCatalogo` y `PlantillaPlan`. Las invariantes se protegen **dentro** del agregado, nunca en el caso de uso. La única excepción es la que cruza dos agregados: I-C2 (receta de catálogo inactiva) la comprueban los casos de uso que leen el catálogo, porque `PlanNutricional` no conoce `RecetaCatalogo` (`docs/DESIGN.md` §6, INC-22).
+- Tres Aggregate Roots: `PlanNutricional` (con ciclo de vida), `RecetaCatalogo` y `PlantillaPlan`. Las
+  invariantes se protegen **dentro** del agregado. Única excepción: I-C2 (receta de catálogo inactiva) la
+  comprueban los casos de uso que leen el catálogo, porque cruza dos agregados.
+- Forma canónica de un caso de uso: obtener el agregado → `PlanNoEncontradoError` si es `None` → método del
+  dominio (aquí se lanzan las reglas) → `guardar`.
+- **No hay contenedor de DI.** Cada router define `_get_repo` y similares con `Depends(get_db_session)`,
+  anotando el **puerto ABC**, no la implementación; un test unitario lo vigila. `get_db_session` es la única
+  hoja compartida y el punto donde las pruebas de integración inyectan su sesión; hace `commit` al salir y
+  `rollback` si hay excepción.
+- El repositorio carga el agregado completo (opciones de carga ansiosa) y escribe el outbox en la misma
+  sesión que el agregado (M4).
+- **Errores → HTTP**: cada excepción de dominio declara su `codigo`; `STATUS_POR_CODIGO` decide el status
+  (409 para duplicados, `PLAN_NO_MODIFICABLE`, `TRANSICION_ESTADO_INVALIDA`, `RECETA_CATALOGO_INACTIVA`; 400
+  para el resto, incluido `*_NO_ENCONTRADO`). Los genéricos salen de `presentation/api/errores_genericos.py`
+  (D2.1). Si añadís una excepción de dominio, dale un `codigo` y exportala en `domain/exceptions/__init__.py`:
+  un test exige su manejador.
 
-**Forma canónica de un caso de uso** — casi todos son idénticos:
-
-```python
-plan = await self._repo.obtener_por_id(cmd.plan_id)
-if plan is None:
-    raise PlanNoEncontradoError(cmd.plan_id)
-plan.metodo_de_dominio(...)          # aquí se lanzan las excepciones de negocio
-await self._repo.guardar(plan)
-```
-
-**No hay contenedor de DI.** Cada router define sus propias funciones `_get_repo` / `_get_catalogo_repo` / `_get_plantilla_repo` con `Depends(get_db_session)`. Esas funciones **anotan el puerto ABC del dominio, no la implementación** — es lo que sostiene la inversión de dependencias, y hay un test unitario que lo vigila. Los tres routers comparten una única hoja: `get_db_session`, que es también el punto donde las pruebas de integración inyectan su sesión.
-
-**Unidad de trabajo por request**: `get_db_session` hace `commit` al salir y `rollback` si hay excepción.
-
-**Errores → HTTP (S19, S27)**: `register_exception_handlers(app)` instala el pipeline común del sistema (mismo patrón que ms-catering): todo error responde `{"codigo": "...", "mensaje": "..."}`, y los códigos y mensajes genéricos salen del catálogo común D2.1 (`presentation/api/errores_genericos.py`). Cada excepción de dominio declara su `codigo` y `STATUS_POR_CODIGO` decide el status: 409 para `*Duplicado*` / `PlanNoModificable` / `TransicionEstadoInvalida` / `RecetaCatalogoInactiva`, y **400** para todo lo demás, incluido el **recurso inexistente** `*NoEncontrado*` (D2: el 404 queda solo para un path que no existe, `RECURSO_NO_ENCONTRADO`, también con barra final). UUID mal formado en la ruta o la query, o `paciente_id` en ceros → 400 `ID_INVALIDO`; cuerpo o parámetro inválido → 400 `SOLICITUD_INVALIDA` nombrando el campo en camelCase (nunca el texto de Pydantic); `ValueError` de un VO → 400 `VALOR_INVALIDO` con mensaje fijo; valor que la base rechaza → 400 `DATO_FUERA_DE_RANGO`; 413/415 (`limites.py`); integridad → 409 `CONFLICTO_DE_DATOS`. 401 `NO_AUTENTICADO` y 403 `ACCESO_DENEGADO` llevan siempre el mensaje fijo del catálogo. **No se usa 422** (D2). Base inalcanzable → 503 `SERVICIO_NO_DISPONIBLE`; bug → 500 `ERROR_INTERNO` con mensaje fijo. **Todo éxito es 200 con JSON** (nunca 201 ni 204): las escrituras devuelven el agregado padre como su GET. **HTTP en camelCase**; los eventos de integración siguen en snake_case (M7). Si añades una excepción de dominio, dale un `codigo` y exportala en `domain/exceptions/__init__.py`: hay un test que exige su manejador.
-
-## Invariantes de negocio que conviene saber de memoria
+## Invariantes que conviene saber de memoria
 
 - `DuracionPlan` solo admite **15 o 30 días**.
-- **I-P1 / I-P2 (S26)**: `crear()` rechaza un `paciente_id` en ceros (`ID_INVALIDO` con el campo `pacienteId`, 400; D2.1) y una `fecha_inicio` fuera de 2000-01-01..2099-12-31 (`FECHA_INICIO_FUERA_DE_RANGO`, 400; mismo rango que ms-catering). Se valida antes del `timedelta`: una fecha extrema nunca llega a 500.
-- **I-P (S18)**: el plan nace con exactamente los días `1..N`; no se agregan ni se borran (`DELETE /dias/{n}` vacía el día). Fuera de `1..N` → `DiaFueraDeDuracionError` (400).
-- Las recetas del plan son **copias** de las del catálogo (decisión D5).
-- La fecha de negocio sale de un `Reloj` en America/La_Paz (S21); nunca `date.today()` en el dominio.
-- `fecha_creacion`/`fecha_modificacion` las fija `infrastructure/persistence/auditoria.py` (S23), nunca un handler.
-- Transiciones de estado: `ACTIVO → {FINALIZADO, CANCELADO}`; ambos son terminales.
-- Un plan que no está `ACTIVO` rechaza cualquier modificación con `PlanNoModificableError`.
-- `PlantillaPlan` **no** tiene ciclo de vida: siempre es editable.
-- Recetas duplicadas se detectan **ignorando mayúsculas**.
-- `plan.dias`, `dia.tiempos_comida` y `tiempo.recetas` devuelven **copias defensivas**.
-- La factoría `crear()` valida; el constructor `__init__` (rehidratación desde el repositorio) **no**. Es deliberado.
+- **I-P1 / I-P2**: `crear()` rechaza un `paciente_id` en ceros (400 `ID_INVALIDO`, campo `pacienteId`; D6) y
+  una `fecha_inicio` fuera de 2000-01-01..2099-12-31 (400 `FECHA_INICIO_FUERA_DE_RANGO`), antes de cualquier
+  `timedelta`.
+- **I-P**: el plan nace con exactamente los días `1..N`; no se agregan ni se borran (`DELETE /dias/{n}` vacía
+  el día). Fuera de `1..N` → 400 `DIA_FUERA_DE_DURACION`.
+- Las recetas del plan son **copias** de las del catálogo (K5): editar o desactivar el catálogo no altera
+  planes ya armados.
+- Transiciones: `ACTIVO → {FINALIZADO, CANCELADO}`, ambos terminales. Un plan no `ACTIVO` rechaza toda
+  modificación (`PlanNoModificableError`).
+- `PlantillaPlan` no tiene ciclo de vida: siempre es editable y sus días sí se agregan y borran.
+- Recetas duplicadas se detectan **ignorando mayúsculas**. `plan.dias`, `dia.tiempos_comida` y
+  `tiempo.recetas` devuelven **copias defensivas**.
+- La factoría `crear()` valida; el constructor `__init__` (rehidratación) **no**, a propósito.
 
 ## Testing
 
-Antes de escribir cualquier test, carga la skill correspondiente: `testing-plan-nutricional` (unitarias) o `integration-testing-plan-nutricional` (integración). Definen las convenciones exactas; esto es solo el resumen.
+Antes de escribir un test, cargá la skill que corresponda: `testing-plan-nutricional` (unitarias),
+`integration-testing-plan-nutricional` (integración) o `contract-testing-plan-nutricional` (Pact). Los
+subagentes `test-writer`, `integration-test-writer` y `pact-writer` tienen alcances que no se solapan.
 
-- **AAA** con comentarios `# Arrange` / `# Act` / `# Assert`. Se fusionan en `# Act / Assert` cuando coinciden en la línea del `pytest.raises`.
-- Nombres en español: `test_<accion>_<condicion>_<resultado_esperado>`.
-- `asyncio_mode = "auto"`: los tests `async def` **no** llevan decorador.
-- Dobles: **siempre** `AsyncMock(spec=<PuertoABC>)`. Sin `spec`, un método mal escrito devuelve otro mock y el test pasa en verde.
-- Usa `assert_awaited_once_with`, nunca `assert_called_once_with`.
-- Cada rama de error cierra con `repo.guardar.assert_not_awaited()`.
-- Fechas fijas (`date(2026, 1, 1)`), nunca `date.today()`.
-- Reutiliza las fixtures de `tests/conftest.py`: `construir_plan`, `construir_plantilla`, `necesidad`, `receta_catalogo`, `plan_repo_mock`, `catalogo_repo_mock`, `plantilla_repo_mock`.
+- **AAA** con `# Arrange` / `# Act` / `# Assert` (se fusionan en `# Act / Assert` en un `pytest.raises`).
+- Nombres en español: `test_<accion>_<condicion>_<resultado_esperado>`. `asyncio_mode = "auto"`: sin decorador.
+- Dobles: **siempre** `AsyncMock(spec=<PuertoABC>)`; `assert_awaited_once_with`, nunca `assert_called_once_with`;
+  cada rama de error cierra con `repo.guardar.assert_not_awaited()`.
+- Fechas fijas (`date(2026, 1, 1)`), nunca `date.today()`. Reutilizá las fixtures de `tests/conftest.py`.
+- Dónde va cada test lo decide el **I/O**: dominio, casos de uso, mappers y tabla excepción→HTTP en
+  `tests/unit/`; cuerpos de endpoint y SQL de repositorios en `tests/integration/`.
+- Prohibido en `tests/unit/`: doblar `AsyncSession`, simular resultados de SQLAlchemy, levantar un cliente HTTP.
+- **`tests/integration/`**: cero mocks, ningún test asume BD vacía, nada de `TRUNCATE`/`DELETE`/`DROP`;
+  aislamiento por transacción reversible (`join_transaction_mode="create_savepoint"`).
+  `test_convenciones_del_entorno.py` es un guardián estático: nunca lo relajes para que pase un test.
+- Prohibido `# pragma: no cover` y bajar `fail_under`.
+- Si cambia un endpoint, actualizá el contrato Pact (si otro servicio lo consume) y las peticiones de plan
+  nutricional en la colección Postman `NUR-TRICENTER-Defensa` del repositorio `ms-api-gateway`; este servicio
+  no tiene colección propia.
 
-**Dónde va cada test** — lo decide el **I/O**, no la capa:
+## Reglas comunes del sistema
 
-| Qué | Dónde |
-|---|---|
-| Dominio, casos de uso | `tests/unit/domain/`, `tests/unit/application/` |
-| Mappers, tabla excepción→HTTP, composición de la app | `tests/unit/presentation/` |
-| Cuerpos de endpoint, SQL de repositorios | `tests/integration/` |
+Ids de las reglas mínimas que comparten los seis servicios y el gateway. **DEBE** salvo que se indique.
 
-Prohibido en `tests/unit/`: doblar `AsyncSession`, simular resultados de SQLAlchemy, levantar un cliente HTTP.
+**Gobierno.** G1: lo transversal (estas reglas y el catálogo de eventos de integración) manda sobre los
+documentos de este servicio. G2: un contrato de evento cambia en este orden: catálogo, productor,
+consumidores. G3: el código es la verdad cuando un documento lo contradice; se corrige uno de los dos.
 
-**Reglas duras de `tests/integration/`**: cero mocks; ningún test asume BD vacía; nada de `TRUNCATE`/`DELETE`/`DROP`; el aislamiento es una transacción reversible con `join_transaction_mode="create_savepoint"` sobre la fixture `cliente`. `tests/integration/test_convenciones_del_entorno.py` es un **guardián** de 10 tests que verifica todo esto por análisis estático — nunca lo relajes para que pase un test tuyo.
+**Arquitectura.**
+- A1: dependencias hacia adentro; Domain no importa ORM, web, broker ni serialización.
+- A2: Application libre de ORM; una query que necesita SQLAlchemy vive en Infrastructure detrás de un puerto.
+- A3: eventos de dominio separados de los de integración; la traducción ocurre en el borde.
+- A4: sin HTTP síncrono entre servicios en tiempo de ejecución (los clientes que solo usan los tests Pact
+  están permitidos).
+- A5: todo éxito es **200 con JSON** (nunca 201 ni 204); una creación o un comando devuelven el recurso como
+  su GET. HTTP en **camelCase**; toda respuesta es JSON, incluidos errores y `/health`.
 
-Si cambias un endpoint, actualiza el contrato Pact si lo consume otro servicio y las peticiones de plan nutricional de `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` (la colección propia del servicio se retiró, decisión L59).
+**DDD.**
+- D1: invariantes dentro del agregado, antes de mutar, citando su código (`# I-P2`).
+- D2: todo fallo de negocio esperable es 400 o 409, nunca 500. Entrada externa: nunca se parsea a ciegas
+  (la configuración leída al arrancar puede fallar rápido). Id mal formado o vacío → 400 `ID_INVALIDO`; id
+  bien formado inexistente → **400** `<ENTIDAD>_NO_ENCONTRADO`; 404 solo para un path inexistente; rol o
+  pertenencia → 403 `ACCESO_DENEGADO`. Un código único por caso, mensaje en español con tilde. No se usa 422.
+- D3: un agregado por transacción; lo que toca a otro viaja por evento.
+- D4: cada regla del caso de estudio vive solo en su BC dueño. Este servicio es dueño de la duración del
+  plan (15 o 30 días).
+- D5: todo cambio de estado que otro BC necesita conocer emite un evento.
+- D6: nunca se inventa un dato faltante (UUID en ceros, valores por defecto): es un estado del modelo o un error.
+- D7: el «hoy» del negocio se calcula en `America/La_Paz` con un reloj inyectable (`Reloj`,
+  `hoy_negocio()`), nunca `date.today()` ni `datetime.now()` en domain o application.
+- D8: todo lo que se crea o modifica guarda `fecha_creacion` y `fecha_modificacion` como instante
+  (`timestamptz`); las fija la persistencia (`infrastructure/persistence/auditoria.py`), nunca el handler, y
+  se devuelven en UTC-4 con `-04:00`.
 
-## Restricciones
+**Catálogo genérico de errores (D2.1).** Todo error responde `{ "codigo": "...", "mensaje": "..." }`, con
+estos códigos y mensajes idénticos en todos los servicios; el detalle técnico va al log.
 
-- **No modifiques `src/` para hacer pasar un test.** Si un test revela un bug o una asimetría, escribe un test que documente el comportamiento actual y dilo.
-- No uses `# pragma: no cover` para esquivar cobertura, ni bajes `fail_under`.
-- Los subagentes `test-writer` e `integration-test-writer` tienen alcances que no se solapan; respétalos.
+| Caso | HTTP | `codigo` |
+|---|---|---|
+| Bug real | 500 | `ERROR_INTERNO` (mensaje fijo) |
+| Base o broker inalcanzable | 503 | `SERVICIO_NO_DISPONIBLE` |
+| Restricción única o FK sin código de negocio | 409 | `CONFLICTO_DE_DATOS` |
+| Concurrencia optimista (aquí no se usa) | 409 | `CONFLICTO_DE_CONCURRENCIA` |
+| Cuerpo ilegible, tipo incorrecto o enum desconocido al deserializar | 400 | `SOLICITUD_INVALIDA` (nombra el campo en camelCase) |
+| Valor que rechaza un value object (`ValueError`) | 400 | `VALOR_INVALIDO` |
+| Id mal formado o vacío | 400 | `ID_INVALIDO` |
+| Longitud o rango excedido en la base | 400 | `DATO_FUERA_DE_RANGO` |
+| Cuerpo demasiado grande / Content-Type no soportado | 413 / 415 | `SOLICITUD_DEMASIADO_GRANDE` / `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
+| Path inexistente / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
+| Sin token o token inválido | 401 | `NO_AUTENTICADO` |
+| Rol insuficiente o recurso ajeno | 403 | `ACCESO_DENEGADO` |
+
+Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13), nunca uno de esta tabla.
+
+**Mensajería.**
+- M1: un exchange topic durable `nurtricenter.events`; routing keys `<entidad>.<participio>` en snake_case;
+  una cola `<servicio>.eventos`.
+- M2: DLX `nurtricenter.events.dlx` con una cola `<cola>.dlq`; nada se descarta.
+- M3: un fallo transitorio se reintenta una vez y va a la DLQ; un payload que viola el contrato va directo a la DLQ.
+- M4: Outbox en la misma transacción que el agregado; relay con publisher confirms; `message_id` = id de la fila.
+- M5: Inbox (`message_id`) en la misma transacción que el efecto. M6: manejadores idempotentes igual.
+- M7: ids UUID en texto, fechas `YYYY-MM-DD`, decimales como texto; cada evento conserva el estilo de su
+  productor (este servicio publica en snake_case) y los consumidores toleran camelCase y snake_case.
+- M8: todo evento publicado tiene un consumidor con efecto o está marcado como informativo en el catálogo.
+
+**Seguridad.**
+- S1: el gateway es la única entrada pública. S2: cada servicio valida el JWT, con la autenticación activada
+  por defecto. S3: cada endpoint declara sus roles.
+- S4: con rol `paciente`, el recurso debe ser del claim `paciente_id` (lo emite el gateway; sin él, 403).
+  `sub` es el nombre de usuario, no el PacienteId.
+- S6: `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` comunes a todos los servicios.
+- S8: autenticación por defecto; solo `/health` es anónimo. Un token con más de un `rol` (o un `rol` que no
+  es texto) no tiene ningún rol: 403.
+- Los roles por ruta coinciden con la matriz de roles del gateway.
+
+**Descubrimiento y salud.** H1: registro en Consul con el nombre que usa el gateway y check HTTP a
+`/health`. H2: `/health` comprueba base y broker y responde 200 o 503 con
+`{"estado":"DISPONIBLE"|"NO_DISPONIBLE","componentes":[{"nombre":"baseDeDatos",...},{"nombre":"broker",...}]}`.
+H3 (DEBERÍA): propagar `X-Correlation-Id`.
+
+**Clean Code y tests.**
+- K1: lenguaje ubicuo del caso (Paciente, Plan, Receta, Tiempo de comida…).
+- K2: ninguna constante que decida negocio fija en un caso de uso.
+- K3: un caso de uso por acción; ninguna dependencia muerta sin documentar.
+- K4: un test unitario por invariante, un test de contrato por evento publicado o consumido, Outbox e Inbox
+  con al menos un test de integración; AAA, un comportamiento por test, fechas fijas, `assert` de pytest,
+  integración contra una base real.
+- K5: las recetas compartidas se referencian por id del catálogo; si se copian como snapshot, es una
+  decisión documentada (aquí lo es: `docs/DESIGN.md` §18).
+
+## Cómo trabajamos
+
+- **Plan antes de código.** Todo cambio no trivial empieza por un plan concreto (spec, tareas y registro de
+  avance) y espera la aprobación del usuario antes de tocar `src/`.
+- **Test primero.** Para cada regla: test en rojo observado (RED), implementación, test en verde (GREEN).
+- **Un test nunca se hace pasar tocando `src/` a ciegas.** Si un test revela que el código contradice la
+  especificación, se documenta el comportamiento actual con un test y se aplica el protocolo de incoherencias.
+- **La documentación se actualiza con el código**: `docs/DESIGN.md`, `README.md`, `tests/README.md` y este archivo.
+- **Commits**: solo cuando el usuario lo pide. Conventional Commits en español, en imperativo y sin punto
+  final (`fix(plan-nutricional): rechazar ids nulos en los eventos consumidos`). Sin atribución de IA.
+- **Nunca** `git push`, `git reset --hard`, `git clean`, borrado de datos ni de volúmenes.
+- **Al cerrar un bloque**: suite unitaria con cobertura (y la de integración si hay BD). Se informa el
+  resultado real, incluido lo que no se pudo probar.
+
+## Protocolo de incoherencias (parada obligatoria)
+
+Si dos fuentes se contradicen (este archivo, `docs/DESIGN.md`, el README o el código):
+
+1. No la resuelvas por tu cuenta ni elijas la opción que te parezca mejor.
+2. No escribas código que dependa del punto en disputa; si podés avanzar con otra parte, seguí y dejalo aislado.
+3. Registrala con la skill `/incoherencia`. El primer registro crea `INCOHERENCIAS.md` en la raíz de este
+   repositorio con su plantilla; cada entrada lleva el siguiente `INC-<n>` y el estado `ABIERTA`.
+4. Empezá la respuesta con `⚠ INC-<n>`, con las opciones y tu recomendación.
+5. Solo el usuario decide. Cuando decida, anotá su decisión en la entrada y pasala a `RESUELTA`.
+
+Detección en `.claude/`:
+
+| Mecanismo | Cuándo | Qué hace |
+|---|---|---|
+| `hooks/incoherencias-abiertas.ps1` | Al abrir sesión | Lista las entradas `ABIERTA` de `INCOHERENCIAS.md`, si existe |
+| `hooks/chequeos-reglas.ps1` | Después de cada `Edit`/`Write` | Grep sin IA de violaciones fáciles en `.py`: reloj real en domain/application (D7), 201/204/422 (A5). Avisa, no bloquea. Con `-Todos` revisa todo el repositorio |
+| `/verificar-coherencia` | Cuando se pide | Corre el grep y el agente `auditor-coherencia` (solo lectura) que compara `CLAUDE.md`, `docs/DESIGN.md` y el código. Muestra candidatas y solo registra las que el usuario confirma |

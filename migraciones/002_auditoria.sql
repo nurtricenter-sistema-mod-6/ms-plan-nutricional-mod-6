@@ -1,6 +1,6 @@
--- S23 (decisión D6): fechas de auditoría en las tres raíces de agregado.
+-- D8: fechas de auditoría en las tres raíces de agregado.
 -- Aditivo e idempotente: agrega columnas, las rellena desde created_at / updated_at y conserva
--- las columnas viejas. No borra ni cambia datos existentes.
+-- las columnas anteriores. No borra ni cambia datos existentes.
 --   docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/002_auditoria.sql
 --
 -- Las fija la aplicación (before_flush de infrastructure/persistence/auditoria.py, reloj de

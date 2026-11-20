@@ -1,6 +1,6 @@
 ---
 name: integration-testing-plan-nutricional
-description: Convenciones de pruebas de integración de ms-plan-nutricional — cliente httpx sobre la app FastAPI real, aislamiento por transacción reversible sobre PostgreSQL, mapeo de errores de dominio a HTTP y respuestas S27 (200 con JSON, camelCase). Úsala al escribir, revisar o depurar cualquier test de tests/integration/.
+description: Convenciones de pruebas de integración de ms-plan-nutricional — cliente httpx sobre la app FastAPI real, aislamiento por transacción reversible sobre PostgreSQL, mapeo de errores de dominio a HTTP y respuestas A5 (200 con JSON, camelCase). Úsala al escribir, revisar o depurar cualquier test de tests/integration/.
 ---
 
 # Convenciones de pruebas de integración — ms-plan-nutricional
@@ -33,7 +33,7 @@ lenta y no aportaría nada. Estas pruebas existen para ver lo que un mock oculta
 1. El **mapeo dominio ↔ ORM** (`plan_repository_impl.py` guarda y reconstruye la
    jerarquía plan → día → tiempo de comida → receta).
 2. La **traducción de errores** (`exception_handlers.py` → status HTTP + cuerpo
-   `{codigo, mensaje}`, S19).
+   `{codigo, mensaje}`, D2).
 4. La **seguridad**: el cliente manda por defecto un token de `admin`
    (`emitir_token`/`cabecera` en `conftest.py`); la autenticación está activada.
 3. El **`commit` y el `rollback`** de `get_db_session`.
@@ -83,7 +83,7 @@ Mismo AAA y mismo naming en español que las unitarias. Los archivos llevan
 
 ```python
 async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cliente):
-    # Arrange — el plan nace con sus 15 días (I-P, S18)
+    # Arrange — el plan nace con sus 15 días (I-P)
     plan_id = (await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))).json()["id"]
     await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
 
@@ -109,7 +109,7 @@ Dos reglas propias de esta carpeta:
    `plan_repo_mock.guardar.assert_not_awaited()`, pero aquí prueba de verdad que
    el `rollback` funciona.
 
-Todo éxito es **200 con cuerpo JSON** (S27, nunca 201 ni 204): las creaciones y
+Todo éxito es **200 con cuerpo JSON** (A5, nunca 201 ni 204): las creaciones y
 las escrituras devuelven el agregado padre (plan, receta de catálogo o plantilla)
 igual que su GET, y `test_respuestas_api.py` lo compara. Aun así, el estado
 resultante se verifica con un `GET` posterior: obliga a comprobar lo que quedó en
@@ -126,9 +126,9 @@ rechaza con 400 `SOLICITUD_INVALIDA`. Los parámetros de ruta y de query no camb
 | `tests/integration/conftest.py` | `url_bd`, `comprobar_bd`, `motor_test`, `cliente` |
 | `tests/integration/test_planes_api_flujo_correcto.py` | camino feliz + helper `cuerpo_plan()` |
 | `tests/integration/test_planes_api_flujo_incorrecto.py` | 400 / 409 + helper `_crear_plan()` |
-| `tests/integration/test_errores_y_seguridad.py` | S19 (ningún 500), 401/403, pertenencia, 503 y `/health` |
-| `tests/integration/test_respuestas_api.py` | S27: cada escritura responde 200 con el recurso igual que su GET |
-| `tests/integration/test_auditoria_api.py` | S23: fechas de auditoría con `-04:00` |
+| `tests/integration/test_errores_y_seguridad.py` | D2 (ningún 500), 401/403, pertenencia, 503 y `/health` |
+| `tests/integration/test_respuestas_api.py` | A5: cada escritura responde 200 con el recurso igual que su GET |
+| `tests/integration/test_auditoria_api.py` | D8: fechas de auditoría con `-04:00` |
 | `tests/integration/test_consumidor_inbox.py` | M5: inbox y efecto en una sola transacción |
 | `tests/integration/test_convenciones_del_entorno.py` | guardián automático de estas reglas |
 
@@ -141,7 +141,7 @@ usan aquí**: son mundos separados. Si `cuerpo_plan()` te sirve, impórtalo desd
 Lo produce `presentation/api/exception_handlers.py`. Al escribir un test de
 camino incorrecto, este es el contrato a verificar:
 
-Todo cuerpo de error es `{"codigo": "...", "mensaje": "..."}` (S19). No hay 422.
+Todo cuerpo de error es `{"codigo": "...", "mensaje": "..."}` (D2). No hay 422.
 
 | Situación | Status | `codigo` |
 |---|---|---|
@@ -219,9 +219,8 @@ docker exec plan_nutricional_db psql -U postgres -d db_plan_nutricional -t -c "S
 
 ## 7. Postman
 
-La colección propia del servicio se retiró (decisión L59). El flujo contra el
-sistema levantado lo cubre la colección común
-`ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
+El servicio no tiene colección propia. El flujo contra el sistema levantado lo
+cubre la colección común `NUR-TRICENTER-Defensa` del repositorio `ms-api-gateway`,
 a través del gateway; queda fuera del alcance de esta skill.
 
 ## 8. Errores frecuentes

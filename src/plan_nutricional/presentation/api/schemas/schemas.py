@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-# S19: los límites reflejan las columnas (VARCHAR y NUMERIC) para que un valor que no cabe
+# D2: los límites reflejan las columnas (VARCHAR y NUMERIC) para que un valor que no cabe
 # sea un 400 de validación y no un error de la base. NUMERIC(10,2) admite hasta 99 999 999.99
 # y NUMERIC(10,3) hasta 9 999 999.999.
 Nombre = Annotated[str, Field(max_length=200)]
@@ -18,7 +18,7 @@ from plan_nutricional.domain.model.enums import EstadoPlan, TipoTiempoComida
 
 
 class ModeloEntrada(BaseModel):
-    """Cuerpo de una petición: solo acepta los nombres en camelCase (A5, S27)."""
+    """Cuerpo de una petición: solo acepta los nombres en camelCase (A5)."""
 
     model_config = ConfigDict(alias_generator=to_camel, validate_by_name=False, validate_by_alias=True)
 

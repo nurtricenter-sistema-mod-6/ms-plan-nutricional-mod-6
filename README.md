@@ -230,7 +230,7 @@ classDiagram
 ### Invariantes del agregado (siempre se cumplen)
 
 - Todo `PlanNutricional` pertenece a exactamente un paciente (`paciente_id`).
-- Todo `PlanNutricional` tiene exactamente los días `1..N`, con `N` su duración (I-P, S18).
+- Todo `PlanNutricional` tiene exactamente los días `1..N`, con `N` su duración (I-P).
 - Todo `PlanDia` pertenece a un único `PlanNutricional`.
 - Todo `TiempoComida` pertenece a un único `PlanDia`.
 - Toda `Receta` pertenece a un único `TiempoComida`.
@@ -274,30 +274,28 @@ classDiagram
 | `DiaFueraDeDuracionError` / `PlantillaDiaFueraDeDuracionError` | 400 | El número de día está fuera de la duración del plan/plantilla |
 
 El cuerpo de todo error es `{"codigo": ..., "mensaje": ...}`; el detalle completo está en la sección
-«Adecuación a las reglas del sistema (P6)».
+«Reglas del sistema».
 
 ---
 
-## Adecuación a las reglas del sistema (P6)
+## Reglas del sistema
 
-Cambios de la parte P6 del plan de adecuación (`../../odd/tasks/plan-adecuacion.md`,
-`../../REGLAS-MINIMAS.md`). Mandan sobre lo que digan secciones anteriores de este README.
+Cómo cumple el servicio las reglas comunes del sistema (resumidas en `CLAUDE.md`).
 
-### El plan nace con sus días (S18, decisión D4)
+### El plan nace con sus días (I-P)
 
 - **Invariante I-P**: un `PlanNutricional` tiene siempre exactamente los días `1..N`, con `N` la
   duración (15 o 30). `PlanNutricional.crear()` los genera vacíos.
-- `POST /planes/{id}/dias` **ya no existe** (404). Los días no se agregan: se llenan con tiempos
+- No existe `POST /planes/{id}/dias` (404). Los días no se agregan: se llenan con tiempos
   de comida y recetas.
 - `DELETE /planes/{id}/dias/{n}` **vacía** el día (quita sus tiempos de comida) y el día sigue en el plan.
 - Un número de día fuera de `1..N` responde 400 `DIA_FUERA_DE_DURACION`.
 - Crear un plan desde una plantilla llena los días que el plan ya trae.
 - Las **plantillas** conservan su comportamiento: sus días se agregan y se borran a mano. Son
   catálogo (una estructura base parcial), no el plan del paciente.
-- Los eventos no cambian de forma: `plan_nutricional.actualizado` sigue llevando la lista
-  `dias`, que ahora trae también los días vacíos.
+- `plan_nutricional.actualizado` lleva la lista `dias` completa, incluidos los días vacíos.
 
-### Recetas como copia instantánea (S18 / K5, decisión D5)
+### Recetas como copia instantánea (K5)
 
 Al agregar una receta al plan desde el catálogo, o al crear el plan desde una plantilla, la
 receta **se copia** (nombre, descripción, instrucciones y porción) dentro del plan. El plan no
@@ -305,7 +303,7 @@ guarda el id del catálogo. Es una decisión: el plan de un paciente es un docum
 no debe cambiar si mañana se edita o se desactiva la receta del catálogo. Por la misma razón,
 `plan_nutricional.actualizado` publica la receta copiada con su propio `receta_id`.
 
-### Autenticación y roles (S2, S3, S4; decisión D7)
+### Autenticación y roles (S2, S3, S4)
 
 La autenticación está **activada por defecto**. Apagarla exige `AUTH_HABILITADA=false`, solo en
 desarrollo. Cada endpoint valida el JWT del api-gateway: el claim `rol` decide el permiso y, con
@@ -323,11 +321,11 @@ rol `paciente`, el claim `paciente_id` decide la pertenencia (sin ese claim, 403
 | GET / POST / PATCH | `/catalogo-recetas/**` | admin, nutricionista | — |
 | GET / POST / DELETE | `/plantillas/**` | admin, nutricionista | — |
 
-### Respuestas (S27)
+### Respuestas (A5)
 
 - Todo éxito responde **200 con cuerpo JSON** (nunca 201 ni 204). Las creaciones
   (`POST /planes`, `POST /planes/desde-plantilla`, `POST /catalogo-recetas`, `POST /plantillas`)
-  y las escrituras que antes respondían 204 devuelven el agregado padre (plan, receta de
+  y las demás escrituras devuelven el agregado padre (plan, receta de
   catálogo o plantilla) igual que su GET; `tests/integration/test_respuestas_api.py` compara cada
   escritura con su GET.
 - Los nombres JSON de HTTP son **camelCase** de entrada y de salida (`pacienteId`, `fechaInicio`,
@@ -341,9 +339,9 @@ rol `paciente`, el claim `paciente_id` decide la pertenencia (sin ese claim, 403
 - Un path con barra final (`/planes/`) responde 404 `RECURSO_NO_ENCONTRADO` en JSON, sin
   redirección 307.
 
-### Errores (S19)
+### Errores (D2, D2.1)
 
-Todo error responde `{"codigo": "...", "mensaje": "..."}`. Ya no hay 422:
+Todo error responde `{"codigo": "...", "mensaje": "..."}`. No se usa 422:
 
 | Caso | HTTP | `codigo` |
 |---|---|---|
@@ -363,19 +361,17 @@ Todo error responde `{"codigo": "...", "mensaje": "..."}`. Ya no hay 422:
 | Base de datos o broker inalcanzable | 503 | `SERVICIO_NO_DISPONIBLE` |
 | Bug del servidor | 500 | `ERROR_INTERNO` (mensaje fijo, sin detalles) |
 
-Los códigos y mensajes genéricos son los del catálogo común de `REGLAS-MINIMAS.md` §2.2 (D2.1),
+Los códigos y mensajes genéricos son los del catálogo común D2.1,
 en `presentation/api/errores_genericos.py`; el límite de tamaño y el tipo de contenido los aplica
 el middleware `presentation/api/limites.py`. No hay concurrencia optimista (ninguna columna de
 versión), así que `CONFLICTO_DE_CONCURRENCIA` no aplica.
 
-Antes de S19 había 500 reales: nombre repetido en el catálogo o en una plantilla (restricción
-única de la base), textos más largos que su columna y necesidades que desbordaban `NUMERIC(10,2)`.
-Hoy los schemas declaran los límites de las columnas (`nombre` 200, `unidad` 50, macros
+Ninguna entrada realista produce un 500: los schemas declaran los límites de las columnas (`nombre` 200, `unidad` 50, macros
 < 100 000 000, porciones < 10 000 000) y los casos de uso comprueban el nombre repetido. Los
 repositorios hacen `flush()` dentro de la petición, así que un valor que la base rechaza llega
 como 400/409 y nunca como un 2xx falso.
 
-### Fechas de auditoría (S23, decisión D6)
+### Fechas de auditoría (D8)
 
 `planes_nutricionales`, `catalogo_recetas` y `plantillas_planes` guardan `fecha_creacion` y
 `fecha_modificacion` (`timestamptz`). Las fija la persistencia
@@ -385,9 +381,9 @@ nunca un handler. Un cambio en un hijo (día, tiempo de comida, receta) mueve la
 
 - Base nueva: `bd-ms-plan-nutricional.sql` ya trae las columnas.
 - Base existente: aplicar una vez `migraciones/002_auditoria.sql`, que es aditivo (agrega las
-  columnas, las rellena desde `created_at`/`updated_at` y conserva las viejas).
+  columnas, las rellena desde `created_at`/`updated_at` y conserva las anteriores).
 
-### Reloj del negocio (S21)
+### Reloj del negocio (D7)
 
 La fecha de negocio (por ejemplo `cancelado_el` de `plan_nutricional.cancelado`) se calcula en
 America/La_Paz con un `Reloj` inyectable (`application/reloj.py`); el dominio la recibe del caso
@@ -409,7 +405,7 @@ El inbox (`eventos_procesados`) se guarda en la misma transacción que el efecto
 `GET /health` comprueba la base (`SELECT 1`) y, si `RABBITMQ_URL` está configurado, abre y cierra
 una conexión con el broker. Responde 200 con `"estado": "DISPONIBLE"` o, si cualquiera de los
 dos falla, 503 con `"estado": "NO_DISPONIBLE"`, y en `componentes` el estado de `baseDeDatos` y
-`broker` (formato en «Respuestas (S27)»). Sin `RABBITMQ_URL` (desarrollo local) solo se comprueba la base,
+`broker` (formato en «Respuestas (A5)»). Sin `RABBITMQ_URL` (desarrollo local) solo se comprueba la base,
 porque entonces el servicio tampoco usa el broker.
 
 ---
@@ -497,7 +493,7 @@ uv run fastapi dev main.py
 # En Windows, si la consola es cp1252: PYTHONIOENCODING=utf-8 uv run uvicorn main:app
 ```
 
-Una base creada antes de la mensajería o de S23 necesita, una vez, los scripts aditivos:
+Una base creada sin las tablas de mensajería o sin las columnas de auditoría necesita, una vez, los scripts aditivos:
 
 ```bash
 docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/001_mensajeria.sql
@@ -543,11 +539,11 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 
 | Alcance | Detalle |
 |---|---|
-| Capa unitaria (sin I/O) | 420 tests (dominio 136, aplicación 101, presentación 134, infraestructura 49) — dominio, casos de uso con **mocks** de los repositorios (`AsyncMock(spec=...)`), mappers, pipeline de errores, seguridad, consumidor (M2/M3), auditoría, reloj y mapeo ORM |
+| Capa unitaria (sin I/O) | 440 tests — dominio, casos de uso con **mocks** de los repositorios (`AsyncMock(spec=...)`), mappers, pipeline de errores, seguridad, consumidor (M2/M3), auditoría, reloj y mapeo ORM |
 | Integración (API + BD) | 101 tests (incluye 10 del guardián del entorno) — `httpx.AsyncClient` contra la app FastAPI real y PostgreSQL, **sin mocks**: flujos de planes, errores y seguridad, auditoría, inbox del consumidor y outbox |
 | Contratos (Pact) | 16 tests: 3 interacciones del consumidor simulado `app-paciente` → ms-plan-nutricional · 1 verificación de provider · 12 del guardián |
-| **Cobertura de la capa unitaria** | **81,75 %** de todo el microservicio, sin base de datos (medición oficial). `htmlcov-unit/` y `coverage-unit.xml` no se versionan: se regeneran con el comando de arriba |
-| Suite completa | 537 tests (420 unitarias + 101 de integración + 16 de contrato) |
+| **Cobertura de la capa unitaria** | **82,04 %** de todo el microservicio, sin base de datos (medición oficial). `htmlcov-unit/` y `coverage-unit.xml` no se versionan: se regeneran con el comando de arriba |
+| Suite completa | 557 tests (440 unitarias + 101 de integración + 16 de contrato) |
 
 `pyproject.toml` fija `fail_under = 80`: la suite falla si la cobertura cae por
 debajo del mínimo exigido. Los dos números no miden lo mismo y `tests/README.md`
@@ -576,8 +572,7 @@ uv run pytest tests/integration -v
 ```
 
 **Postman.** El servicio no tiene colección propia. El flujo de plan nutricional contra el sistema levantado lo prueba la
-colección común `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`,
-a través del gateway.
+colección común `NUR-TRICENTER-Defensa` del repositorio `ms-api-gateway`, a través del gateway.
 
 **Entorno de pruebas asistido por IA.** El repositorio incluye dos subagentes
 especializados —`test-writer` (unitarias) e `integration-test-writer` (API y
@@ -619,14 +614,14 @@ pruebas de integración y los hallazgos.
 | Capa de Dominio (AR, Entidades, VOs, Excepciones) | Completo — incluye `PlanNutricional`, `RecetaCatalogo` y `PlantillaPlan` |
 | Interfaces de Repositorio | Completo |
 | Capa de Aplicación (casos de uso, queries) | Completo |
-| Pruebas unitarias | 420 tests · `pytest` + `unittest.mock` · **81,75 % de cobertura**, umbral `fail_under = 80` |
+| Pruebas unitarias | 440 tests · `pytest` + `unittest.mock` · **82,04 % de cobertura**, umbral `fail_under = 80` |
 | Pruebas de integración | 101 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` |
 | Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
 | Entorno de pruebas para IA | 3 subagentes (`test-writer`, `integration-test-writer`, `pact-writer`) + 3 skills + 2 guardianes automáticos (10 + 12 tests) |
 | API REST (FastAPI, endpoints, schemas) | Completo — `/planes`, `/catalogo-recetas`, `/plantillas` |
-| Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
+| Persistencia | PostgreSQL 15 vía SQLAlchemy async (activo) |
 | Mensajería | Outbox + relay, consumidor con inbox, DLX `nurtricenter.events.dlx` y cola `.dlq` (M2/M3) |
-| Datos de pacientes | Sin puerto hacia ms-pacientes (A4, INC-5) |
+| Datos de pacientes | Sin puerto hacia ms-pacientes (A4) |
 | Base de datos | DDL en `bd-ms-plan-nutricional.sql` · se crea automáticamente con Docker |
 
 ---
@@ -637,7 +632,7 @@ pruebas de integración y los hallazgos.
 |---|---|
 | Lenguaje | Python 3.12+ |
 | HTTP | FastAPI + Uvicorn |
-| Base de datos | PostgreSQL 16 vía SQLAlchemy 2.x async |
+| Base de datos | PostgreSQL 15 vía SQLAlchemy 2.x async |
 | Validación | Pydantic v2 |
 | Contenedores | Docker + Docker Compose |
 | Dependencias | `uv` con `pyproject.toml` |

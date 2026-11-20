@@ -4,7 +4,7 @@ from plan_nutricional.domain.repositories import PlanNutricionalRepository
 
 
 class VaciarDiaUseCase:
-    """Quita los tiempos de comida de un día; el día sigue en el plan (I-P, S18)."""
+    """Quita los tiempos de comida de un día; el día sigue en el plan (I-P)."""
 
     def __init__(self, repo: PlanNutricionalRepository) -> None:
         self._repo = repo

@@ -68,7 +68,7 @@ class TestCrearPlan:
 
     @pytest.mark.parametrize("dias_duracion", [15, 30])
     def test_crear_genera_exactamente_los_dias_uno_a_n_vacios(self, construir_plan, dias_duracion):
-        # Arrange / Act — invariante I-P (S18, D4): el plan nace con sus N días
+        # Arrange / Act — invariante I-P: el plan nace con sus N días
         plan = construir_plan(dias_duracion=dias_duracion)
 
         # Assert
@@ -485,7 +485,7 @@ def test_un_plan_recien_creado_expone_todos_sus_datos_de_cabecera(necesidad):
 
 
 # ---------------------------------------------------------------------------
-# Datos de entrada fuera del dominio (S26)
+# Datos de entrada fuera del dominio (I-P1, I-P2)
 # ---------------------------------------------------------------------------
 
 def _crear(paciente_id, fecha_inicio, dias=15):

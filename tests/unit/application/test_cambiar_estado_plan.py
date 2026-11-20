@@ -100,7 +100,7 @@ async def test_finalizar_dos_veces_el_mismo_plan_lanza_error(
 async def test_cancelar_publica_la_fecha_de_hoy_en_la_paz_y_no_la_de_utc(
     plan_repo_mock, construir_plan
 ):
-    """S21: a las 22:30 del 10 de marzo en La Paz ya es 11 de marzo en UTC."""
+    """D7: a las 22:30 del 10 de marzo en La Paz ya es 11 de marzo en UTC."""
     # Arrange
     from datetime import date, datetime, timezone
 

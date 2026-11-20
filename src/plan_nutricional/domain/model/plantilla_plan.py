@@ -121,7 +121,7 @@ class PlantillaDia:
 # ---------------------------------------------------------------------------
 
 class PlantillaPlan:
-    """Aggregate Root: plantilla reutilizable de plan alimentario (BC3).
+    """Aggregate Root: plantilla reutilizable de plan alimentario (BC2).
 
     Define una estructura base de días → tiempos de comida → recetas (del catálogo)
     que el nutricionista puede usar para generar un PlanNutricional para un paciente
@@ -161,7 +161,7 @@ class PlantillaPlan:
         self._fecha_creacion = fecha_creacion
         self._fecha_modificacion = fecha_modificacion
 
-    # S23: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
+    # D8: las fija la persistencia (before_flush con el reloj de La Paz); None hasta guardar.
     @property
     def fecha_creacion(self) -> datetime | None:
         return self._fecha_creacion

@@ -42,7 +42,7 @@ class RecetaCatalogoRepositoryImpl(RecetaCatalogoRepository):
                     activa=receta.activa,
                 )
             )
-            await self._session.flush()  # S19: ver PlanNutricionalRepositoryImpl.guardar
+            await self._session.flush()  # ver PlanNutricionalRepositoryImpl.guardar
             return
 
         existing.nombre = receta.nombre

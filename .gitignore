@@ -14,8 +14,8 @@ build/
 # Ni `htmlcov/` (suite completa) ni `htmlcov-unit/` / `coverage-unit.xml` (capa
 # unitaria) quedan fuera del repositorio: son regenerables. La evidencia del >= 80 % se obtiene
 # ejecutando localmente el comando de `CLAUDE.md` / `tests/README.md` §7.
-htmlcov/
-coverage.xml
+htmlcov*/
+coverage*.xml
 
 # Material del video de presentación: solo local, no se versiona.
 video/

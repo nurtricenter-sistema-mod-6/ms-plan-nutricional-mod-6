@@ -232,8 +232,7 @@ async def test_una_receta_inactiva_del_catalogo_aborta_la_creacion_sin_persistir
     construir_plantilla,
     comando,
 ):
-    """I-C2 (INC-22): una receta de catálogo inactiva no entra a un plan, tampoco desde una
-    plantilla. Antes este test fijaba la asimetría con `AgregarRecetaDesdeCatalogoUseCase`."""
+    """I-C2: una receta de catálogo inactiva no entra a un plan, tampoco desde una plantilla."""
     # Arrange
     plantilla = construir_plantilla()
     plantilla.agregar_dia(1)

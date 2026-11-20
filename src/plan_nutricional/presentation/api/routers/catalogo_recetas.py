@@ -54,7 +54,7 @@ async def crear_receta_catalogo(
             unidad=body.unidad,
         )
     )
-    # Se relee para devolver las fechas de auditoría que fijó la persistencia (S23).
+    # Se relee para devolver las fechas de auditoría que fijó la persistencia (D8).
     return receta_catalogo_to_response(await repo.obtener_por_id(receta.id) or receta)
 
 
@@ -111,7 +111,7 @@ async def activar_receta_catalogo(
     await uc.ejecutar(
         CambiarEstadoRecetaCatalogoCommand(receta_catalogo_id=receta_catalogo_id, activa=True)
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return receta_catalogo_to_response(await repo.obtener_por_id(receta_catalogo_id))
 
 
@@ -124,5 +124,5 @@ async def desactivar_receta_catalogo(
     await uc.ejecutar(
         CambiarEstadoRecetaCatalogoCommand(receta_catalogo_id=receta_catalogo_id, activa=False)
     )
-    # A5 (S27): 200 con el recurso como lo devuelve su GET.
+    # A5: 200 con el recurso como lo devuelve su GET.
     return receta_catalogo_to_response(await repo.obtener_por_id(receta_catalogo_id))
