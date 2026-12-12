@@ -35,7 +35,7 @@ Permite al nutricionista armar y mantener el **Plan nutricional** de un paciente
 - un **catálogo de recetas** reutilizable, y
 - **plantillas de plan** (estructura de días, tiempos y referencias al catálogo) a partir de las cuales se genera un plan.
 
-El servicio publica el ciclo de vida del plan (`plan_nutricional.*`) para que otros contextos (catering, contratos, producción) reaccionen, y mantiene una réplica local de los contratos de asesoramiento (`asesoramientos_habilitados`).
+El servicio publica el ciclo de vida del plan (`plan_nutricional.*`) para que otros contextos (catering, contratos, producción) reaccionen, y mantiene una réplica local de los contratos de asesoramiento (`asesoramientos_habilitados`), que hoy ningún caso de uso lee.
 
 ## 2. Ubicación en el sistema
 
@@ -237,7 +237,7 @@ Los contratos de los eventos los fija el catálogo de eventos de integración de
 
 - Los consumidores toleran camelCase y snake_case (M7): helper `campo(payload, "contratoId", "contrato_id")`.
 - **Validación del contrato (D6, M3).** Antes de tocar la sesión, el manejador lee los ids con `uuid_requerido(payload, "contratoId", "contrato_id")` (`consumidor.py`): un id ausente, mal formado o en ceros (`00000000-…`) lanza `ValueError`. En `servicio.contratado`, `fechaInicio` es obligatoria (catálogo §5) y una ausente, vacía o que no es fecha también lanza `ValueError`. `procesar` convierte ese `ValueError` en `MensajeInvalidoError` y el mensaje va **directo a la DLQ**, sin réplica ni fila de inbox. Tests: `tests/unit/infrastructure/test_manejadores.py` y `tests/integration/test_consumidor_inbox.py`.
-- Los dos eventos tienen efecto (M8). La réplica **solo se mantiene**: ningún caso de uso la lee todavía, y la creación de planes no se bloquea con ella (comentario de `manejadores.py`).
+- **Sin efecto de negocio todavía.** Los dos eventos solo mantienen la réplica: ningún caso de uso la lee y la creación de planes no exige un asesoramiento vigente (comentario de `manejadores.py`). Por eso el catálogo (§5) lista a plan en «solo log / réplica» y no «con efecto»; M8 se cumple porque catering y producción sí actúan sobre ellos. Exigir el asesoramiento para crear un plan queda como trabajo futuro (R-4 de la revisión).
 - Comportamiento ante fallos: ver §21.
 
 ### 9.3 Réplicas y read models

@@ -231,7 +231,7 @@ Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13
   El relay toma las filas con `FOR UPDATE SKIP LOCKED` (cada fila la publica una sola réplica) y aparta una fila
   (`fallido_en`) tras 10 intentos fallidos con el broker disponible; una caída del broker no cuenta intentos.
 - M5: Inbox (`message_id`) en la misma transacción que el efecto. M6: manejadores idempotentes igual.
-- M7: ids UUID en texto, fechas `YYYY-MM-DD`, decimales como texto; cada evento conserva el estilo de su
+- M7: ids UUID en texto, fechas de negocio `YYYY-MM-DD` (los instantes de auditoría, timestamp ISO 8601), decimales como texto; cada evento conserva el estilo de su
   productor (este servicio publica en snake_case) y los consumidores toleran camelCase y snake_case.
 - M8: todo evento publicado tiene un consumidor con efecto o está marcado como informativo en el catálogo.
 
