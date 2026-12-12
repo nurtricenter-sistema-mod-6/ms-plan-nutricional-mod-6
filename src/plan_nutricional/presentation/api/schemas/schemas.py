@@ -6,6 +6,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from plan_nutricional.domain.model.enums import EstadoPlan, TipoTiempoComida
+
 # D2: los límites reflejan las columnas (VARCHAR y NUMERIC) para que un valor que no cabe
 # sea un 400 de validación y no un error de la base. NUMERIC(10,2) admite hasta 99 999 999.99
 # y NUMERIC(10,3) hasta 9 999 999.999.
@@ -13,8 +15,6 @@ Nombre = Annotated[str, Field(max_length=200)]
 Unidad = Annotated[str, Field(max_length=50)]
 Macro = Annotated[Decimal, Field(lt=Decimal("100000000"), allow_inf_nan=False)]
 Cantidad = Annotated[Decimal, Field(lt=Decimal("10000000"), allow_inf_nan=False)]
-
-from plan_nutricional.domain.model.enums import EstadoPlan, TipoTiempoComida
 
 
 class ModeloEntrada(BaseModel):
