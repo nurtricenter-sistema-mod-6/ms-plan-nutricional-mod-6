@@ -435,7 +435,7 @@ No existe `CONFLICTO_DE_CONCURRENCIA` en uso: no hay control de concurrencia opt
 
 ### 14.1 Motor y tablas
 
-PostgreSQL 15 (`postgresql+asyncpg`), base `db_plan_nutricional`. Modelos en `infrastructure/persistence/orm_models.py`; el esquema inicial está en `bd-ms-plan-nutricional.sql` (el compose lo monta en `/docker-entrypoint-initdb.d`). La aplicación **no** crea tablas al arrancar.
+PostgreSQL 15 (`postgresql+asyncpg`), base `db_plan_nutricional`. Modelos en `infrastructure/persistence/orm_models.py`; el esquema lo gestiona **Alembic** (§14.4). La aplicación **no** crea tablas al arrancar.
 
 | Tabla | Contenido | Claves y restricciones |
 |---|---|---|
@@ -461,15 +461,20 @@ El repositorio de planes sincroniza el árbol completo (días, tiempos, recetas)
 
 ### 14.4 Migraciones
 
-No hay Alembic. Hay tres scripts SQL aditivos e idempotentes en `migraciones/`, que se aplican una vez a una base ya existente (`docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/<archivo>`):
+El esquema lo aplica **Alembic** (`uv run alembic upgrade head`; en Docker, el servicio `plan_nutricional_migrate`, del que depende `plan_nutricional_api` con `service_completed_successfully`). Es el mismo patrón que ms-catering. Antes lo creaba `docker-entrypoint-initdb.d`, que PostgreSQL solo ejecuta con el volumen vacío: un volumen existente quedaba sin las tablas y columnas nuevas.
 
-| Script | Qué hace |
+Las revisiones (`migrations/versions/`) ejecutan SQL escrito a mano y congelado en `migrations/sql/`; un cambio de esquema es siempre una revisión nueva. Son solo hacia adelante y todas idempotentes:
+
+| Revisión | Qué hace |
 |---|---|
-| `001_mensajeria.sql` | Crea `outbox` (con su índice parcial), `eventos_procesados` y `asesoramientos_habilitados` |
-| `002_auditoria.sql` | Añade `fecha_creacion` y `fecha_modificacion` a las tres raíces, las rellena desde `created_at`/`updated_at` y las deja `NOT NULL` |
-| `003_outbox_fallido.sql` | Añade `outbox.fallido_en` y rehace `ix_outbox_pendientes` para excluir las filas apartadas por el tope de intentos |
+| `0001_esquema_base` | El esquema más antiguo conocido (el `initdb` de octubre de 2026): las tablas de los tres agregados |
+| `0002_mensajeria` | Crea `outbox` (con su índice parcial), `eventos_procesados` y `asesoramientos_habilitados` |
+| `0003_auditoria` | Añade `fecha_creacion` y `fecha_modificacion` a las tres raíces, las rellena desde `created_at`/`updated_at` y las deja `NOT NULL` |
+| `0004_outbox_fallido` | Añade `outbox.fallido_en` y rehace `ix_outbox_pendientes` para excluir las filas apartadas por el tope de intentos |
 
-Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`: el script crea también `outbox` (con `fallido_en` e `ix_outbox_pendientes`), `eventos_procesados`, `asesoramientos_habilitados` y las columnas de auditoría, así que no hace falta aplicar nada más.
+La base es el esquema más antiguo, y no el actual, para que la misma cadena sirva con una base vacía y con un volumen creado antes de Alembic (sin `alembic_version`): sobre un volumen así, `upgrade head` aplica todo, solo agrega lo que falta y lo deja marcado. Las revisiones ejecutan el script con la conexión de asyncpg sin preparar (varias sentencias en una llamada), dentro de la transacción de Alembic.
+
+`tests/integration/test_migraciones.py` lo prueba sin crear bases: migra esquemas temporales dentro de una transacción que se revierte y compara el resultado con el esquema del último `initdb` (`tests/integration/datos/esquema_volumen_2026_12.sql`) desde una base vacía, desde un volumen de octubre y desde uno de diciembre; además, `upgrade head` repetido no cambia nada.
 
 ## 15. Plan de pruebas
 
@@ -554,7 +559,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **El repositorio hace `flush()` en `guardar`** | Un error de base se traduce a 400/409 antes de responder |
 | **Réplica de asesoramiento sin bloqueo** | Por ahora solo se mantiene; la creación de planes no depende de ella |
 | **Sin HTTP síncrono entre servicios (A4)**: no hay puerto ni adaptador hacia ms-pacientes | Los datos de otros servicios llegan por eventos |
-| **Sin Alembic**, scripts SQL aditivos | Decisión heredada; el esquema base lo crea `bd-ms-plan-nutricional.sql` |
+| **Alembic con SQL escrito a mano** (`migrations/sql/`), no autogenerado | El esquema ya existía en SQL; la cadena parte del esquema más antiguo para migrar también volúmenes anteriores (§14.4) |
 | **Sin contenedor de DI**; routers anotan el puerto ABC | Test unitario vigila la inversión de dependencias |
 
 ## 19. Desviaciones conocidas
@@ -563,7 +568,6 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 |---|---|
 | **Sin control de concurrencia optimista** (§14.3): la regla común contempla `CONFLICTO_DE_CONCURRENCIA`, pero aquí no se implementa | Conocida |
 | **`plantilla_origen_id` siempre `null`** en `plan_nutricional.creado`, incluso para un plan creado desde plantilla | Conocida; el catálogo lo lista como campo del evento |
-| **Sin Alembic** (migraciones SQL manuales, aplicadas a mano a bases existentes) | Conocida |
 | **Réplica `asesoramientos_habilitados` sin lector** | Conocida; es una dependencia viva por el consumidor, pero sin uso de lectura |
 | **Plan de asesoramiento de 30 días admitido**: el caso de estudio pide 15, pero `DuracionPlan` acepta 15 o 30 sin distinguir el servicio, porque el plan no conoce el servicio contratado | Conocida y aceptada |
 

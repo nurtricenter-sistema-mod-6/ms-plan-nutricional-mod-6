@@ -80,18 +80,22 @@ def url_bd() -> str:
 
 
 async def _hay_conexion(url: str) -> None:
-    """Abre y cierra una conexión; propaga el error si el servidor no responde."""
+    """Abre una conexión y lee la versión de Alembic; propaga el error si algo falta.
+
+    Leer `alembic_version` (y no solo `SELECT 1`) distingue "PostgreSQL arriba y migrado" de
+    "PostgreSQL arriba pero sin esquema": el esquema lo crea `alembic upgrade head`, no el compose.
+    """
     engine = create_async_engine(url, poolclass=NullPool)
     try:
         async with engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
+            await conn.execute(text("SELECT version_num FROM alembic_version"))
     finally:
         await engine.dispose()
 
 
 @pytest.fixture(scope="session")
 def comprobar_bd(url_bd: str) -> str:
-    """Salta las pruebas de integración si no hay PostgreSQL levantado.
+    """Salta las pruebas de integración si no hay PostgreSQL levantado y migrado.
 
     Es una fixture síncrona que abre su propio bucle con `asyncio.run`: así no
     depende del bucle de pytest-asyncio, que en este proyecto tiene alcance de
@@ -101,9 +105,10 @@ def comprobar_bd(url_bd: str) -> str:
         asyncio.run(_hay_conexion(url_bd))
     except Exception as exc:  # noqa: BLE001 — cualquier fallo aquí es "no disponible"
         pytest.skip(
-            "PostgreSQL no está disponible; se omiten las pruebas de integración. "
-            "Levántalo con: "
-            "docker compose -f ms-plan-nutricional-docker-compose.yml up -d "
+            "PostgreSQL no está disponible o no tiene el esquema; se omiten las pruebas de "
+            "integración. Levántalo con: "
+            "docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db "
+            "&& uv run alembic upgrade head "
             f"({type(exc).__name__}: {exc})"
         )
     return url_bd

@@ -64,7 +64,7 @@ STATUS_POR_CODIGO: dict[str, int] = {
 
 # Índices de la base que respaldan una regla de negocio → (`codigo`, mensaje fijo). Los frena
 # una carrera que el dominio no vio; el cliente recibe el mismo código que la regla (D2.1, igual
-# que en ms-catering). Los nombres son los de `bd-ms-plan-nutricional.sql`.
+# que en ms-catering). Los nombres son los de `migrations/sql/`.
 # `uq_plan_dias_plan_numero` no figura: los días del plan nacen fijos (I-P) y no tienen código.
 _ERRORES_POR_RESTRICCION: dict[str, tuple[str, str]] = {
     "uq_catalogo_recetas_nombre": (

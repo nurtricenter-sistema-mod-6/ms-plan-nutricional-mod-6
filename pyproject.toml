@@ -14,6 +14,7 @@ dependencies = [
     "pyjwt>=2.15.1",
     # Zonas IANA (America/La_Paz) en Windows, que no las trae (D7).
     "tzdata>=2026.6",
+    "alembic>=1.13",
 ]
 
 [dependency-groups]

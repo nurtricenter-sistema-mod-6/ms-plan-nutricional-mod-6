@@ -26,6 +26,7 @@ La documentación y los nombres de test están en español: mantené ese idioma.
 ```bash
 uv sync                                                          # instalar (incluye grupo dev)
 docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db   # solo la BD
+uv run alembic upgrade head                                      # esquema (base vacía o existente)
 uv run fastapi dev main.py                                       # API en el host → :8000, docs en /docs
 
 uv run pytest -q                                     # suite completa
@@ -83,8 +84,10 @@ Trampas:
   que crea el compose del repositorio `ms-api-gateway` (Consul, RabbitMQ y gateway). En el host, Consul y
   RabbitMQ quedan desactivados por defecto (los activan `CONSUL_URL` y `RABBITMQ_URL`), pero la
   **autenticación está activada** (S2): apagarla exige `AUTH_HABILITADA=false`, solo en desarrollo.
-- **Base existente**: necesita `migraciones/001_mensajeria.sql`, `002_auditoria.sql` y `003_outbox_fallido.sql`
-  una vez (los tres aditivos). Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`.
+- **Esquema con Alembic**: `uv run alembic upgrade head` (en Docker, el servicio `plan_nutricional_migrate`).
+  Sirve con base vacía y con un volumen anterior. Un cambio de esquema es una revisión nueva en
+  `migrations/versions/` con su SQL en `migrations/sql/`; nunca se edita uno existente. Las pruebas de
+  integración se omiten si la base no está migrada.
 - **Cola existente sin dead letter**: RabbitMQ no cambia los argumentos de una cola declarada; hay que
   borrarla una vez (PRECONDITION_FAILED).
 - **`get_db_session` siempre con `scope="function"`** (FastAPI ≥ 0.121): sin él, el commit corre después de

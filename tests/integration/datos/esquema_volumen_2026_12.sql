@@ -1,3 +1,6 @@
+-- Esquema de plan-nutricional tal como lo creaba initdb.d hasta 2026-12-12 (antes de Alembic).
+-- Reproduce un volumen creado con el último script de initdb para test_migraciones.py (R-15). No se edita.
+
 -- =============================================================================
 -- SCRIPT DE BASE DE DATOS: ms-plan-nutricional (BC2 – Planificación Nutricional)
 -- Sistema: NUR-TRICENTER – Sistema Integral de Gestión Nutricional

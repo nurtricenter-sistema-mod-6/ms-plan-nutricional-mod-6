@@ -1,6 +1,6 @@
 -- Mensajería: Transactional Outbox, inbox de idempotencia y réplica de contratos de asesoramiento.
 -- Idempotente: se puede correr sobre una BD existente sin borrar el volumen.
---   docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/001_mensajeria.sql
+-- La aplica la revisión 0002_mensajeria de Alembic.
 
 CREATE TABLE IF NOT EXISTS outbox (
     id            UUID PRIMARY KEY,

@@ -382,8 +382,7 @@ como 400/409 y nunca como un 2xx falso.
 nunca un handler. Un cambio en un hijo (día, tiempo de comida, receta) mueve la
 `fecha_modificacion` de su raíz. Las respuestas las devuelven con `-04:00`.
 
-- Base nueva: `bd-ms-plan-nutricional.sql` ya trae las columnas.
-- Base existente: aplicar una vez `migraciones/002_auditoria.sql`, que es aditivo (agrega las
+- Las crea la revisión `0003_auditoria` de Alembic, también sobre una base existente (agrega las
   columnas, las rellena desde `created_at`/`updated_at` y conserva las anteriores).
 
 ### Reloj del negocio (D7)
@@ -496,11 +495,11 @@ uv run fastapi dev main.py
 # En Windows, si la consola es cp1252: PYTHONIOENCODING=utf-8 uv run uvicorn main:app
 ```
 
-Una base creada sin las tablas de mensajería o sin las columnas de auditoría necesita, una vez, los scripts aditivos:
+El esquema lo aplica Alembic, con una base vacía o con una existente (en Docker lo hace el servicio
+`plan_nutricional_migrate` antes de arrancar la API):
 
 ```bash
-docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/001_mensajeria.sql
-docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/002_auditoria.sql
+uv run alembic upgrade head
 ```
 
 ```bash
@@ -657,7 +656,7 @@ push y PR a `master`:
 | Persistencia | PostgreSQL 15 vía SQLAlchemy async (activo) |
 | Mensajería | Outbox + relay, consumidor con inbox, DLX `nurtricenter.events.dlx` y cola `.dlq` (M2/M3) |
 | Datos de pacientes | Sin puerto hacia ms-pacientes (A4) |
-| Base de datos | DDL en `bd-ms-plan-nutricional.sql` · se crea automáticamente con Docker |
+| Base de datos | Alembic (`migrations/`, SQL en `migrations/sql/`) · lo aplica `plan_nutricional_migrate` en Docker |
 
 ---
 

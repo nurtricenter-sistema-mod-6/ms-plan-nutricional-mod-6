@@ -18,7 +18,9 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY src/ ./src/
-COPY main.py ./
+COPY main.py alembic.ini ./
+# Esquema: lo aplica el servicio plan_nutricional_migrate del compose (alembic upgrade head).
+COPY migrations/ ./migrations/
 RUN uv sync --frozen --no-dev
 
 EXPOSE 8000

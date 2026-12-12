@@ -1,7 +1,7 @@
 -- Outbox: tope de intentos del relay. Una fila que falla TOPE_INTENTOS veces con el broker
 -- disponible se marca fallido_en y deja de bloquear a las que vienen detrás.
 -- Idempotente: se puede correr sobre una BD existente sin borrar el volumen.
---   docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/003_outbox_fallido.sql
+-- La aplica la revisión 0004_outbox_fallido de Alembic.
 
 ALTER TABLE outbox ADD COLUMN IF NOT EXISTS fallido_en TIMESTAMPTZ;
 

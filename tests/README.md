@@ -73,9 +73,10 @@ uv run pytest -k "duplicado" -v
 > con la base de datos apagada, es la prueba de que los dobles aíslan
 > correctamente el dominio de la infraestructura.
 >
-> **Las de integración sí lo necesitan**, pero no rompen la suite si falta: se
-> marcan como `skipped`. Con la base apagada, `uv run pytest` reporta
-> los 66 de integración como `skipped`.
+> **Las de integración sí lo necesitan, migrada** (`uv run alembic upgrade head`),
+> pero no rompen la suite si falta: con la base apagada o sin esquema se marcan
+> como `skipped`. `test_migraciones.py` prueba las migraciones (R-15) sobre
+> esquemas temporales dentro de una transacción revertida, sin crear bases.
 
 ### Cobertura
 

@@ -11,8 +11,8 @@
 # Solo la BD (para correr la API en el host con `uv run fastapi dev main.py`):
 #   docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db
 #
-# Si la BD ya existía antes de la mensajería, aplicar una vez:
-#   docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/001_mensajeria.sql
+# El esquema lo aplica Alembic (servicio plan_nutricional_migrate, `alembic upgrade head`) antes de
+# arrancar la API, tanto con un volumen nuevo como con uno existente: no hay pasos manuales.
 
 services:
   plan_nutricional_db:
@@ -27,12 +27,23 @@ services:
       - "5434:5432"   # 5434 en el host — no colisiona con catering_db (5433) ni con nurtricenter_db (5432)
     volumes:
       - plan_nutricional_postgres_data:/var/lib/postgresql/data
-      - ./bd-ms-plan-nutricional.sql:/docker-entrypoint-initdb.d/bd-ms-plan-nutricional.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d db_plan_nutricional"]
       interval: 5s
       timeout: 5s
       retries: 5
+    networks: [nurtricenter_net]
+
+  plan_nutricional_migrate:
+    build: .
+    image: betonavarro/ms-plan-nutricional:2.0.0
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:password@plan_nutricional_db:5432/db_plan_nutricional
+    depends_on:
+      plan_nutricional_db:
+        condition: service_healthy
     networks: [nurtricenter_net]
 
   plan_nutricional_api:
@@ -56,6 +67,8 @@ services:
     depends_on:
       plan_nutricional_db:
         condition: service_healthy
+      plan_nutricional_migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s

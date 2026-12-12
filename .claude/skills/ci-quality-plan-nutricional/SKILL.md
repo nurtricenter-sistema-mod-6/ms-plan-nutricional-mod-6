@@ -31,7 +31,7 @@ git config core.hooksPath   # debe imprimir .husky/_
 - **No** corras `pre-commit install`. `.pre-commit-config.yaml` es el registro de la tarea anterior y pelearía con Husky por el hook.
 - **No** bajes `fail_under` ni ignores reglas de ruff para que el CI pase. Corrige el código o documenta la excepción con `# noqa: <regla>` y una justificación.
 - Las versiones de las acciones van fijadas a una versión mayor (`@v4`, `@v6`, `@v5`). No uses `@master`.
-- Las pruebas de integración y de contrato **no** corren en el CI básico porque necesitan PostgreSQL. Si se agregan, usa `services: postgres` en el puerto 5434 y `migraciones/001_mensajeria.sql`.
+- Las pruebas de integración y de contrato **no** corren en el CI básico porque necesitan PostgreSQL. Si se agregan, usa `services: postgres` en el puerto 5434 y `uv run alembic upgrade head` antes de los tests.
 
 ## 4. Diagnóstico
 
