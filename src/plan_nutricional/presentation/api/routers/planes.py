@@ -75,18 +75,18 @@ router = APIRouter(prefix="/planes", tags=["planes"])
 _solo_personal = [Depends(proteger(lectura=("admin", "nutricionista"), escritura=("admin", "nutricionista")))]
 
 
-async def _get_repo(session: AsyncSession = Depends(get_db_session)) -> PlanNutricionalRepository:
+async def _get_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> PlanNutricionalRepository:
     return PlanNutricionalRepositoryImpl(session)
 
 
 async def _get_catalogo_repo(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> RecetaCatalogoRepository:
     return RecetaCatalogoRepositoryImpl(session)
 
 
 async def _get_plantilla_repo(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> PlantillaPlanRepository:
     return PlantillaPlanRepositoryImpl(session)
 

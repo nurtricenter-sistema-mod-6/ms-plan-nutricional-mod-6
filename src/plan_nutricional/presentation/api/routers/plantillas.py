@@ -44,12 +44,12 @@ from plan_nutricional.presentation.api.schemas import (
 router = APIRouter(prefix="/plantillas", tags=["plantillas"])
 
 
-async def _get_repo(session: AsyncSession = Depends(get_db_session)) -> PlantillaPlanRepository:
+async def _get_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> PlantillaPlanRepository:
     return PlantillaPlanRepositoryImpl(session)
 
 
 async def _get_catalogo_repo(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> RecetaCatalogoRepository:
     return RecetaCatalogoRepositoryImpl(session)
 

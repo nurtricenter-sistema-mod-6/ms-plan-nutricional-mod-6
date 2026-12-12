@@ -35,7 +35,7 @@ from plan_nutricional.presentation.api.schemas import (
 router = APIRouter(prefix="/catalogo-recetas", tags=["catalogo-recetas"])
 
 
-async def _get_repo(session: AsyncSession = Depends(get_db_session)) -> RecetaCatalogoRepository:
+async def _get_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> RecetaCatalogoRepository:
     return RecetaCatalogoRepositoryImpl(session)
 
 

@@ -15,12 +15,14 @@ que necesita otro usuario manda su propio token con `emitir_token`.
   app de prueba con una ruta que falla.
 """
 
+import asyncio
 import json
 from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -386,6 +388,69 @@ async def test_con_la_base_inalcanzable_un_endpoint_y_el_health_devuelven_503(cl
         "estado": "NO_DISPONIBLE",
         "componentes": [{"nombre": "baseDeDatos", "estado": "NO_DISPONIBLE"}],
     }
+
+
+async def _terminar_conexion(motor, pid: int) -> None:
+    """Corta en PostgreSQL la conexión `pid` desde otra conexión y espera a que desaparezca."""
+    async with motor.connect() as otra:
+        await otra.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid})
+        for _ in range(50):
+            sigue = await otra.execute(
+                text("SELECT 1 FROM pg_stat_activity WHERE pid = :pid"), {"pid": pid}
+            )
+            if sigue.first() is None:
+                return
+            await asyncio.sleep(0.05)
+    raise AssertionError(f"PostgreSQL no terminó la conexión {pid}")
+
+
+@pytest.mark.parametrize(
+    ("ruta", "cuerpo"),
+    [
+        ("/planes", lambda: cuerpo_plan(str(uuid4()))),
+        ("/catalogo-recetas", lambda: _cuerpo_receta_catalogo(f"Avena {uuid4()}")),
+        ("/plantillas", lambda: {"nombre": f"Base {uuid4()}", "descripcion": "x", "duracionDias": 15}),
+    ],
+)
+async def test_si_la_base_se_cae_al_confirmar_la_respuesta_es_503_y_no_un_200_falso(
+    cliente, motor_test, ruta, cuerpo
+):
+    """El commit de `get_db_session` ocurre antes de responder (`scope="function"`).
+
+    Se corta de verdad la conexión de la petición en PostgreSQL entre el handler y el
+    commit. Con el scope por defecto el cliente ya habría recibido un 200 de algo que
+    no se guardó. La sesión vive en una transacción propia que nunca se confirma.
+    """
+    # Arrange
+    conexion = await motor_test.connect()
+    await conexion.begin()
+    pid = (await conexion.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+    fabrica = async_sessionmaker(
+        bind=conexion, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    )
+
+    async def _sesion_que_pierde_la_base_al_confirmar():
+        async with fabrica() as session:
+            try:
+                yield session
+                await _terminar_conexion(motor_test, pid)
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    sesion_de_test = app.dependency_overrides[get_db_session]
+    app.dependency_overrides[get_db_session] = _sesion_que_pierde_la_base_al_confirmar
+    try:
+        # Act
+        respuesta = await cliente.post(ruta, json=cuerpo())
+    finally:
+        app.dependency_overrides[get_db_session] = sesion_de_test
+        await conexion.invalidate()
+        await conexion.close()
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 503, "SERVICIO_NO_DISPONIBLE")
 
 
 async def _health_con_broker(cliente, url_broker: str):

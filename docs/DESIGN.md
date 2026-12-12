@@ -261,7 +261,7 @@ CQRS ligero: comandos y consultas son `dataclass(frozen=True)`; ambos se ejecuta
 
 Forma canónica de un caso de uso: obtener el agregado → `PlanNoEncontradoError` si es `None` → método del dominio (aquí se lanzan las reglas) → `guardar`.
 
-No hay contenedor de inyección de dependencias: cada router define `_get_repo` y similares con `Depends(get_db_session)`, anotando el **puerto ABC**, no la implementación; un test unitario lo vigila (`test_composicion_de_la_app.py`).
+No hay contenedor de inyección de dependencias: cada router define `_get_repo` y similares con `Depends(get_db_session, scope="function")`, anotando el **puerto ABC**, no la implementación; un test unitario lo vigila (`test_composicion_de_la_app.py`).
 
 ## 11. API REST
 
@@ -348,8 +348,8 @@ sequenceDiagram
     Repo->>DB: INSERT plan + días + fila outbox (misma sesión)
     Repo->>DB: flush()
     R->>Repo: obtener_por_id (relee fechas de auditoría)
+    Note over R,DB: get_db_session hace commit antes de responder (scope="function")
     R-->>C: 200 PlanResponse
-    Note over R,DB: get_db_session hace commit al cerrar
     Rel->>DB: SELECT outbox pendientes FOR UPDATE SKIP LOCKED
     Rel->>MQ: publish (confirms) plan_nutricional.creado
     Rel->>DB: publicado_en = ahora
@@ -449,7 +449,7 @@ PostgreSQL 15 (`postgresql+asyncpg`), base `db_plan_nutricional`. Modelos en `in
 | `eventos_procesados` | Inbox (M5) | PK `message_id` (`eventos_procesados_pkey`), `routing_key`, `procesado_en` |
 | `asesoramientos_habilitados` | Réplica de contratos de asesoramiento | PK `contrato_id`; índice por `paciente_id` |
 
-El repositorio de planes sincroniza el árbol completo (días, tiempos, recetas): lo que desaparece del agregado se quita de la colección ORM. `guardar` hace `flush()` dentro del repositorio para que un error de la base sea un 400/409 y no un 2xx falso (el commit de `get_db_session` corre después de enviar la respuesta en FastAPI < 0.121).
+El repositorio de planes sincroniza el árbol completo (días, tiempos, recetas): lo que desaparece del agregado se quita de la colección ORM. `guardar` hace `flush()` dentro del repositorio para que un error de la base sea su 400/409 de negocio. El commit de `get_db_session` corre **antes** de enviar la respuesta (`Depends(..., scope="function")`, FastAPI ≥ 0.121): si falla, el cliente recibe 503 `SERVICIO_NO_DISPONIBLE` y no un 200 de algo que no se guardó (`test_si_la_base_se_cae_al_confirmar_la_respuesta_es_503_y_no_un_200_falso`).
 
 ### 14.2 Fechas de auditoría (D7, D8)
 

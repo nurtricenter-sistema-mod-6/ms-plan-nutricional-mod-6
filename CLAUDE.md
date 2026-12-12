@@ -87,8 +87,11 @@ Trampas:
   (ambos aditivos). Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`.
 - **Cola existente sin dead letter**: RabbitMQ no cambia los argumentos de una cola declarada; hay que
   borrarla una vez (PRECONDITION_FAILED).
-- **FastAPI < 0.121**: el commit de `get_db_session` corre después de enviar la respuesta. Por eso los
-  repositorios hacen `flush()` dentro de `guardar()`: un error de la base es 400/409 y no un 2xx falso.
+- **`get_db_session` siempre con `scope="function"`** (FastAPI ≥ 0.121): sin él, el commit corre después de
+  enviar la respuesta y un commit fallido llega al cliente como un 200 falso. Además, los repositorios hacen
+  `flush()` dentro de `guardar()` para que un error de la base sea su 400/409 de negocio.
+- **FastAPI ≥ 0.13x**: `app.routes` ya no lista las rutas de los routers incluidos; para inspeccionarlas,
+  leé `app.openapi()["paths"]`.
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**: medir una subcarpeta suelta falla aunque
   sus tests pasen. La medición oficial es `tests/unit` completo.
@@ -114,7 +117,7 @@ src/plan_nutricional/
   comprueban los casos de uso que leen el catálogo, porque cruza dos agregados.
 - Forma canónica de un caso de uso: obtener el agregado → `PlanNoEncontradoError` si es `None` → método del
   dominio (aquí se lanzan las reglas) → `guardar`.
-- **No hay contenedor de DI.** Cada router define `_get_repo` y similares con `Depends(get_db_session)`,
+- **No hay contenedor de DI.** Cada router define `_get_repo` y similares con `Depends(get_db_session, scope="function")`,
   anotando el **puerto ABC**, no la implementación; un test unitario lo vigila. `get_db_session` es la única
   hoja compartida y el punto donde las pruebas de integración inyectan su sesión; hace `commit` al salir y
   `rollback` si hay excepción.

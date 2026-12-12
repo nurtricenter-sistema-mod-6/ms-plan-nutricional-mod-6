@@ -47,7 +47,7 @@ async def _broker_disponible(url: str) -> bool:
 
 
 @router.get("/health")
-async def health(session: AsyncSession = Depends(get_db_session)) -> JSONResponse:
+async def health(session: AsyncSession = Depends(get_db_session, scope="function")) -> JSONResponse:
     componentes = [("baseDeDatos", await _base_disponible(session))]
     if settings.rabbitmq_url:
         componentes.append(("broker", await _broker_disponible(settings.rabbitmq_url)))

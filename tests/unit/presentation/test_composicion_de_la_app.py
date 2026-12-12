@@ -18,7 +18,6 @@ repositorios. Eso exige una petición real contra una base real y vive en
 import inspect
 
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
 
 from plan_nutricional.domain.repositories import (
     PlanNutricionalRepository,
@@ -49,12 +48,17 @@ RUTAS_REPRESENTATIVAS = [
 
 
 def _rutas_de(aplicacion: FastAPI) -> set[str]:
-    return {r.path for r in aplicacion.routes if isinstance(r, APIRoute)}
+    """Rutas que la app publica de verdad, leídas de su contrato OpenAPI.
+
+    Desde FastAPI 0.13x, `app.routes` ya no expone las rutas de un router incluido (las
+    envuelve en un objeto interno). El OpenAPI es la vista pública y estable de lo que sirve.
+    """
+    return set(aplicacion.openapi()["paths"])
 
 
 def test_la_app_monta_los_routers_de_planes_catalogo_y_plantillas():
     # Arrange / Act
-    prefijos = {r.path.split("/")[1] for r in app.routes if isinstance(r, APIRoute)}
+    prefijos = {ruta.split("/")[1] for ruta in _rutas_de(app)}
 
     # Assert — los tres bounded-context endpoints del microservicio
     assert {"planes", "catalogo-recetas", "plantillas"} <= prefijos

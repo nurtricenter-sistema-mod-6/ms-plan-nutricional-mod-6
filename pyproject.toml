@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 
 dependencies = [
-    "fastapi[standard]>=0.111,<0.120",
+    "fastapi[standard]>=0.121",
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.29",
     "pydantic>=2.7",
