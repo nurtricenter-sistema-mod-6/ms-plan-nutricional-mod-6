@@ -83,8 +83,8 @@ Trampas:
   que crea el compose del repositorio `ms-api-gateway` (Consul, RabbitMQ y gateway). En el host, Consul y
   RabbitMQ quedan desactivados por defecto (los activan `CONSUL_URL` y `RABBITMQ_URL`), pero la
   **autenticación está activada** (S2): apagarla exige `AUTH_HABILITADA=false`, solo en desarrollo.
-- **Base existente**: necesita `migraciones/001_mensajeria.sql` y `migraciones/002_auditoria.sql` una vez
-  (ambos aditivos). Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`.
+- **Base existente**: necesita `migraciones/001_mensajeria.sql`, `002_auditoria.sql` y `003_outbox_fallido.sql`
+  una vez (los tres aditivos). Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`.
 - **Cola existente sin dead letter**: RabbitMQ no cambia los argumentos de una cola declarada; hay que
   borrarla una vez (PRECONDITION_FAILED).
 - **`get_db_session` siempre con `scope="function"`** (FastAPI ≥ 0.121): sin él, el commit corre después de
@@ -228,6 +228,8 @@ Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13
 - M2: DLX `nurtricenter.events.dlx` con una cola `<cola>.dlq`; nada se descarta.
 - M3: un fallo transitorio se reintenta una vez y va a la DLQ; un payload que viola el contrato va directo a la DLQ.
 - M4: Outbox en la misma transacción que el agregado; relay con publisher confirms; `message_id` = id de la fila.
+  El relay toma las filas con `FOR UPDATE SKIP LOCKED` (cada fila la publica una sola réplica) y aparta una fila
+  (`fallido_en`) tras 10 intentos fallidos con el broker disponible; una caída del broker no cuenta intentos.
 - M5: Inbox (`message_id`) en la misma transacción que el efecto. M6: manejadores idempotentes igual.
 - M7: ids UUID en texto, fechas `YYYY-MM-DD`, decimales como texto; cada evento conserva el estilo de su
   productor (este servicio publica en snake_case) y los consumidores toleran camelCase y snake_case.

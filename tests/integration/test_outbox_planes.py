@@ -8,9 +8,8 @@ Las filas se leen con la fixture `fabrica_sesion`, que comparte la transacción 
 `cliente`: se ve lo que escribieron las peticiones y al terminar todo se revierte. La base no
 se asume vacía: las consultas se acotan al `paciente_id` generado en cada test.
 
-El relay (publicar y marcar `publicado_en`, `message_id` = id de la fila) no se prueba aquí:
-la suite no tiene un broker propio y el RabbitMQ del sistema tiene consumidores reales. Lo
-cubre `tests/unit/infrastructure/test_outbox_relay.py`.
+El relay (publicar, marcar `publicado_en` y el tope de intentos) se prueba en
+`test_outbox_relay.py`, con un exchange falso: la suite no tiene un broker propio.
 """
 
 from uuid import uuid4

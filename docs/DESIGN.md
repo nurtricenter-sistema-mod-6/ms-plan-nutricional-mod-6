@@ -350,9 +350,9 @@ sequenceDiagram
     R->>Repo: obtener_por_id (relee fechas de auditoría)
     Note over R,DB: get_db_session hace commit antes de responder (scope="function")
     R-->>C: 200 PlanResponse
-    Rel->>DB: SELECT outbox pendientes FOR UPDATE SKIP LOCKED
+    Rel->>DB: SELECT outbox pendientes (publicado_en y fallido_en nulos) FOR UPDATE SKIP LOCKED
     Rel->>MQ: publish (confirms) plan_nutricional.creado
-    Rel->>DB: publicado_en = ahora
+    Rel->>DB: publicado_en = ahora (o intentos/ultimo_error; fallido_en al décimo)
 ```
 
 ### 12.2 Crear un plan desde plantilla
@@ -445,7 +445,7 @@ PostgreSQL 15 (`postgresql+asyncpg`), base `db_plan_nutricional`. Modelos en `in
 | `recetas` | Receta del plan (copia) | FK a tiempo; `UNIQUE (tiempo_comida_id, nombre)` |
 | `catalogo_recetas` | Receta de catálogo (porción aplanada) | `UNIQUE (nombre)` |
 | `plantillas_planes`, `plantilla_dias`, `plantilla_tiempos_comida`, `plantilla_recetas` | Plantilla y su estructura | `UNIQUE` de nombre; `UNIQUE (plantilla_id, numero_dia)`; `plantilla_recetas` referencia `catalogo_recetas` por FK |
-| `outbox` | Eventos pendientes (M4) | PK `id`; payload `JSONB`; `publicado_en`, `intentos`, `ultimo_error`; índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL` |
+| `outbox` | Eventos pendientes (M4) | PK `id`; payload `JSONB`; `publicado_en`, `intentos`, `ultimo_error`, `fallido_en`; índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL AND fallido_en IS NULL` |
 | `eventos_procesados` | Inbox (M5) | PK `message_id` (`eventos_procesados_pkey`), `routing_key`, `procesado_en` |
 | `asesoramientos_habilitados` | Réplica de contratos de asesoramiento | PK `contrato_id`; índice por `paciente_id` |
 
@@ -461,14 +461,15 @@ El repositorio de planes sincroniza el árbol completo (días, tiempos, recetas)
 
 ### 14.4 Migraciones
 
-No hay Alembic. Hay dos scripts SQL aditivos e idempotentes en `migraciones/`, que se aplican una vez a una base ya existente (`docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/<archivo>`):
+No hay Alembic. Hay tres scripts SQL aditivos e idempotentes en `migraciones/`, que se aplican una vez a una base ya existente (`docker exec -i plan_nutricional_db psql -U postgres -d db_plan_nutricional < migraciones/<archivo>`):
 
 | Script | Qué hace |
 |---|---|
 | `001_mensajeria.sql` | Crea `outbox` (con su índice parcial), `eventos_procesados` y `asesoramientos_habilitados` |
 | `002_auditoria.sql` | Añade `fecha_creacion` y `fecha_modificacion` a las tres raíces, las rellena desde `created_at`/`updated_at` y las deja `NOT NULL` |
+| `003_outbox_fallido.sql` | Añade `outbox.fallido_en` y rehace `ix_outbox_pendientes` para excluir las filas apartadas por el tope de intentos |
 
-Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`: el script crea también `outbox` (con `ix_outbox_pendientes`), `eventos_procesados`, `asesoramientos_habilitados` y las columnas de auditoría, así que no hace falta aplicar nada más.
+Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`: el script crea también `outbox` (con `fallido_en` e `ix_outbox_pendientes`), `eventos_procesados`, `asesoramientos_habilitados` y las columnas de auditoría, así que no hace falta aplicar nada más.
 
 ## 15. Plan de pruebas
 
@@ -479,7 +480,7 @@ Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`: el script crea tam
 | Contrato | `tests/contract/` | `uv run pytest -m contract -v` (Pact) |
 
 - **Unitarias:** AAA, nombres en español, dobles con `AsyncMock(spec=<PuertoABC>)`, fechas fijas. Cubren dominio, casos de uso, traductores de eventos, consumidor (`decidir`, inbox), relay, auditoría, Consul, límites, seguridad y tabla excepción→HTTP.
-- **Integración:** cero mocks; aislamiento por transacción reversible (`create_savepoint`); `test_convenciones_del_entorno.py` es un guardián estático de esas reglas. Cubre flujos de la API, errores y seguridad, auditoría, respuestas, el consumidor con inbox y el outbox (`test_outbox_planes.py`: `POST /planes` deja el plan y una fila `plan_nutricional.creado` pendiente; un rechazo por regla o por la base no deja fila). La fixture `fabrica_sesion` del conftest comparte la transacción del `cliente` para leer la base. El relay contra un broker real no se prueba en integración (la suite no tiene broker propio): lo cubre la unitaria `test_outbox_relay.py`.
+- **Integración:** cero mocks; aislamiento por transacción reversible (`create_savepoint`); `test_convenciones_del_entorno.py` es un guardián estático de esas reglas. Cubre flujos de la API, errores y seguridad, auditoría, respuestas, el consumidor con inbox y el outbox (`test_outbox_planes.py`: `POST /planes` deja el plan y una fila `plan_nutricional.creado` pendiente; un rechazo por regla o por la base no deja fila). La fixture `fabrica_sesion` del conftest comparte la transacción del `cliente` para leer la base. El relay se prueba contra PostgreSQL con un exchange falso, el único doble de la carpeta (`tests/integration/test_outbox_relay.py`: tope de intentos, broker caído y fallo único), porque la suite no tiene broker propio; la concurrencia entre réplicas (`SKIP LOCKED`) necesita dos conexiones y la prueban los relays .NET con el mismo patrón. La unitaria `test_outbox_relay.py` cubre el mensaje AMQP y el ciclo de vida de la tarea.
 - **Contrato:** el pact `pacts/app-paciente-ms-plan-nutricional.json` (consumidor `app-paciente`, interacciones de `GET /planes/...`) lo genera `consumer/test_app_paciente_consume_planes.py` y lo verifica `provider/test_verificar_planes_provider.py` contra la app real sobre PostgreSQL. `test_convenciones_contrato.py` vigila las convenciones.
 - **Cobertura (K4):** medición oficial = capa unitaria, `fail_under = 80` (`pyproject.toml`). Prohibido `# pragma: no cover` y bajar `fail_under`. Medir una subcarpeta suelta con `--cov` falla aunque sus pruebas pasen.
 - No hay linter ni formateador configurados.
@@ -494,7 +495,7 @@ Una base nueva ya trae todo por `bd-ms-plan-nutricional.sql`: el script crea tam
 | VOs (duración, porción, necesidad, recomendación) | `value_objects.py` | `tests/unit/domain/test_value_objects.py` |
 | Receta copia del catálogo (K5) | `agregar_receta_desde_catalogo.py`, `crear_plan_desde_plantilla.py` | `test_agregar_receta_desde_catalogo.py`, `test_crear_plan_desde_plantilla.py` |
 | Eventos de dominio → integración (M7, M8) | `eventos_integracion.py` | `tests/unit/infrastructure/test_eventos_integracion.py`, `tests/unit/domain/test_eventos_plan_nutricional.py` |
-| Outbox transaccional (M4) | `plan_repository_impl.py`, `outbox_relay.py` | `test_outbox_relay.py`, `test_mapeo_orm.py`; `tests/integration/test_outbox_planes.py` |
+| Outbox transaccional (M4) | `plan_repository_impl.py`, `outbox_relay.py` | `test_outbox_relay.py`, `test_mapeo_orm.py`; `tests/integration/test_outbox_planes.py`, `tests/integration/test_outbox_relay.py` |
 | Inbox en una transacción (M5, M6) | `consumidor.py`, `manejadores.py` | `test_consumidor.py`, `test_manejadores.py`, `tests/integration/test_consumidor_inbox.py` |
 | DLX y DLQ, reintento una vez (M2, M3) | `consumidor.py` (`decidir`, `_declarar_topologia`) | `tests/unit/infrastructure/test_consumidor.py` |
 | Auth por defecto, roles y pertenencia (S2, S3, S4, S8) | `security.py`, `main.py` | `tests/unit/presentation/test_security.py`, `tests/integration/test_errores_y_seguridad.py` |
@@ -583,7 +584,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **Cola** | `ms-plan-nutricional.eventos`, durable, con enlaces para `servicio.contratado` y `contrato.cancelado` |
 | **DLX / DLQ (M2)** | `nurtricenter.events.dlx` (direct, durable) y la cola `ms-plan-nutricional.eventos.dlq`, enlazada con routing key `ms-plan-nutricional.eventos`. La cola principal declara `x-dead-letter-exchange` y `x-dead-letter-routing-key` |
 | **Reintentos (M3)** | `decidir`: contrato incumplido (`MensajeInvalidoError`: sin manejador, JSON inválido, payload que no es objeto, `KeyError`/`TypeError`/`ValueError` del manejador, incluido un id en ceros o un `fechaInicio` ausente, §9.2) y regla de negocio (`PlanNutricionalDomainError`) → directo a la DLQ; cualquier otro fallo es transitorio: una espera de 1 s y `nack(requeue=True)` en la primera entrega, y a la DLQ si ya venía `redelivered` |
-| **Outbox (M4)** | Cada `guardar()` del repositorio de planes inserta en `outbox` los eventos del agregado en la misma sesión. `OutboxRelay` (tarea en segundo plano) lee pendientes en lotes de 50 con `FOR UPDATE SKIP LOCKED`, publica con confirmación del broker (`DeliveryMode.PERSISTENT`, `message_id` = id de la fila) y marca `publicado_en`. Si falla, sube `intentos`, guarda `ultimo_error` y corta el lote para conservar el orden |
+| **Outbox (M4)** | Cada `guardar()` del repositorio de planes inserta en `outbox` los eventos del agregado en la misma sesión. `OutboxRelay` (tarea en segundo plano) lee pendientes en lotes de 50 con `FOR UPDATE SKIP LOCKED`, publica con confirmación del broker (`DeliveryMode.PERSISTENT`, `message_id` = id de la fila) y marca `publicado_en`. Si el broker no responde al abrir el exchange, corta la vuelta sin contar intentos. Si falla la publicación de una fila con el broker disponible, sube `intentos`, guarda `ultimo_error` y corta el lote para conservar el orden; al llegar a `TOPE_INTENTOS` (10) marca `fallido_en`, lo registra como error, reabre el exchange y sigue con la siguiente fila |
 | **Inbox (M5, M6)** | `eventos_procesados` con PK `message_id`; el efecto y el registro en el inbox van en una sola transacción. Sin `message_id` se usa el hash SHA-256 del contenido. Un choque con la PK del inbox (otra réplica) se trata como «ya procesado»; cualquier otra violación de integridad se propaga como fallo transitorio |
 | **Arranque** | `lifespan` arranca relay y consumidor **solo si `RABBITMQ_URL`** tiene valor, y registra en Consul solo si `CONSUL_URL` tiene valor; el consumidor reintenta la conexión cada 5 s mientras el broker no esté disponible (`connect_robust`) |
 | **JWT (S2, S6)** | HS256 con `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` comunes; exige `sub`, `exp`, `iss` y `aud` |

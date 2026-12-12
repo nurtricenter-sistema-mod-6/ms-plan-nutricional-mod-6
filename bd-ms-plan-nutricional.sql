@@ -285,10 +285,12 @@ CREATE TABLE IF NOT EXISTS outbox (
     ocurrido_en   TIMESTAMPTZ  NOT NULL,
     publicado_en  TIMESTAMPTZ,
     intentos      INTEGER      NOT NULL DEFAULT 0,
-    ultimo_error  TEXT
+    ultimo_error  TEXT,
+    fallido_en    TIMESTAMPTZ
 );
--- El relay solo busca pendientes: índice parcial.
-CREATE INDEX IF NOT EXISTS ix_outbox_pendientes ON outbox (ocurrido_en) WHERE publicado_en IS NULL;
+-- El relay solo busca pendientes (ni publicadas ni apartadas por el tope de intentos): índice parcial.
+CREATE INDEX IF NOT EXISTS ix_outbox_pendientes ON outbox (ocurrido_en)
+    WHERE publicado_en IS NULL AND fallido_en IS NULL;
 
 CREATE TABLE IF NOT EXISTS eventos_procesados (
     message_id    VARCHAR(100) PRIMARY KEY,

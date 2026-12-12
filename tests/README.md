@@ -4,7 +4,7 @@ Suite de pruebas del BC2 – Planificación Nutricional. Recoge tres talleres
 aplicados al caso de estudio del proyecto final:
 
 - **Taller de Unit Tests** → `tests/unit/` — 420 tests, sin base de datos.
-- **Taller de Integration Tests** → `tests/integration/` — 101 tests contra la API
+- **Taller de Integration Tests** → `tests/integration/` — 109 tests contra la API
   y PostgreSQL reales (10 de ellos validan el propio entorno)
   (ver [sección 10](#10-pruebas-de-integración)).
 - **Taller de Contract Testing (Pact)** → `tests/contract/` — 3 interacciones
@@ -26,7 +26,7 @@ El bloque de contrato (16 tests) son 3 interacciones del consumidor simulado
 |---|---|---|
 | `domain/` | **Sí** — 136 tests, con objetos reales | Indirectamente, a través de la API |
 | `application/use_cases/` | **Sí** — 101 tests, repositorios mockeados | Indirectamente, a través de la API |
-| `infrastructure/` — consumidor (M2/M3), relay, reloj, auditoría, mapeo ORM | **Sí** — 49 tests, sin red ni base de datos | Inbox + efecto en una transacción (`test_consumidor_inbox.py`); outbox en la misma transacción que el plan (`test_outbox_planes.py`) |
+| `infrastructure/` — consumidor (M2/M3), relay, reloj, auditoría, mapeo ORM | **Sí** — 49 tests, sin red ni base de datos | Inbox + efecto en una transacción (`test_consumidor_inbox.py`); outbox en la misma transacción que el plan (`test_outbox_planes.py`); relay con tope de intentos (`test_outbox_relay.py`) |
 | `infrastructure/` — repositorios | No — requiere PostgreSQL | **Sí** — mapeo ORM ↔ dominio y `commit`/`rollback` |
 | `presentation/` — mappers, pipeline de errores, seguridad, composición | **Sí** — 134 tests, sin HTTP ni base de datos | — |
 | `presentation/` — cuerpos de endpoint | No — es la frontera HTTP | **Sí** — routers, `Depends` y errores en petición real |

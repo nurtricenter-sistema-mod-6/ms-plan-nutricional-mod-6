@@ -543,10 +543,10 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 | Alcance | Detalle |
 |---|---|
 | Capa unitaria (sin I/O) | 440 tests — dominio, casos de uso con **mocks** de los repositorios (`AsyncMock(spec=...)`), mappers, pipeline de errores, seguridad, consumidor (M2/M3), auditoría, reloj y mapeo ORM |
-| Integración (API + BD) | 101 tests (incluye 10 del guardián del entorno) — `httpx.AsyncClient` contra la app FastAPI real y PostgreSQL, **sin mocks**: flujos de planes, errores y seguridad, auditoría, inbox del consumidor y outbox |
+| Integración (API + BD) | 109 tests (incluye 10 del guardián del entorno) — `httpx.AsyncClient` contra la app FastAPI real y PostgreSQL, **sin mocks** (el relay del outbox usa un exchange falso: no hay broker propio): flujos de planes, errores y seguridad, auditoría, inbox del consumidor, outbox y su relay |
 | Contratos (Pact) | 16 tests: 3 interacciones del consumidor simulado `app-paciente` → ms-plan-nutricional · 1 verificación de provider · 12 del guardián |
 | **Cobertura de la capa unitaria** | **82,04 %** de todo el microservicio, sin base de datos (medición oficial). `htmlcov-unit/` y `coverage-unit.xml` no se versionan: se regeneran con el comando de arriba |
-| Suite completa | 557 tests (440 unitarias + 101 de integración + 16 de contrato) |
+| Suite completa | 565 tests (440 unitarias + 109 de integración + 16 de contrato) |
 
 `pyproject.toml` fija `fail_under = 80`: la suite falla si la cobertura cae por
 debajo del mínimo exigido. Los dos números no miden lo mismo y `tests/README.md`
@@ -650,7 +650,7 @@ push y PR a `master`:
 | Interfaces de Repositorio | Completo |
 | Capa de Aplicación (casos de uso, queries) | Completo |
 | Pruebas unitarias | 440 tests · `pytest` + `unittest.mock` · **82,04 % de cobertura**, umbral `fail_under = 80` |
-| Pruebas de integración | 101 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` |
+| Pruebas de integración | 109 tests (API + PostgreSQL reales, sin dejar datos) · `httpx` |
 | Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
 | Entorno de pruebas para IA | 3 subagentes (`test-writer`, `integration-test-writer`, `pact-writer`) + 3 skills + 2 guardianes automáticos (10 + 12 tests) |
 | API REST (FastAPI, endpoints, schemas) | Completo — `/planes`, `/catalogo-recetas`, `/plantillas` |
