@@ -489,7 +489,7 @@ uv sync
 # 3. Levantar la API
 uv run fastapi dev main.py
 # → disponible en http://localhost:8000
-# → documentación Swagger en http://localhost:8000/docs
+# → documentación Swagger en http://localhost:8000/docs (solo con APP_ENV=development, el default; R-10)
 # La autenticación está activada: cada petición necesita el JWT del api-gateway.
 # Solo para desarrollo se puede apagar con AUTH_HABILITADA=false.
 # En Windows, si la consola es cp1252: PYTHONIOENCODING=utf-8 uv run uvicorn main:app

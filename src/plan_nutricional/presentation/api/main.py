@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from plan_nutricional.infrastructure.config import settings
+from plan_nutricional.presentation.api.documentacion import opciones_de_documentacion
 from plan_nutricional.presentation.api.exception_handlers import register_exception_handlers
 from plan_nutricional.presentation.api.limites import LimitesDeSolicitud
 from plan_nutricional.presentation.api.security import proteger
@@ -63,6 +64,8 @@ app = FastAPI(
     lifespan=lifespan,
     # `/planes/` responde 404 JSON, no una redirección 307 sin cuerpo (A5).
     redirect_slashes=False,
+    # R-10: /docs, /redoc y /openapi.json solo con APP_ENV=development.
+    **opciones_de_documentacion(settings.app_env),
 )
 
 register_exception_handlers(app)

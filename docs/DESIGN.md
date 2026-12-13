@@ -566,6 +566,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 
 | Desviación | Estado |
 |---|---|
+| `/docs`, `/redoc` y `/openapi.json` solo con `APP_ENV=development` (R-10, `presentation/api/documentacion.py`) | Son anónimos: en Docker (`APP_ENV=docker`) el puerto directo no expone el contrato sin token; `app.openapi()` sigue disponible para los tests |
 | **Sin control de concurrencia optimista** (§14.3): la regla común contempla `CONFLICTO_DE_CONCURRENCIA`, pero aquí no se implementa | Conocida |
 | **`plantilla_origen_id` siempre `null`** en `plan_nutricional.creado`, incluso para un plan creado desde plantilla | Conocida; el catálogo lo lista como campo del evento |
 | **Réplica `asesoramientos_habilitados` sin lector** | Conocida; es una dependencia viva por el consumidor, pero sin uso de lectura |

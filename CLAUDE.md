@@ -27,7 +27,7 @@ La documentación y los nombres de test están en español: mantené ese idioma.
 uv sync                                                          # instalar (incluye grupo dev)
 docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db   # solo la BD
 uv run alembic upgrade head                                      # esquema (base vacía o existente)
-uv run fastapi dev main.py                                       # API en el host → :8000, docs en /docs
+uv run fastapi dev main.py                                       # API en el host → :8000, docs en /docs (solo APP_ENV=development, R-10)
 
 uv run pytest -q                                     # suite completa
 uv run pytest tests/unit -q                          # unitarias (no necesitan BD)

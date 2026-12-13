@@ -30,6 +30,7 @@ from sqlalchemy.pool import NullPool
 from plan_nutricional.infrastructure.config.settings import settings
 from plan_nutricional.infrastructure.persistence import get_db_session
 from plan_nutricional.infrastructure.persistence.orm_models import RecetaCatalogoORM
+from plan_nutricional.presentation.api.documentacion import opciones_de_documentacion
 from plan_nutricional.presentation.api.exception_handlers import (
     MENSAJE_ERROR_INTERNO,
     manejar_error_de_base,
@@ -515,6 +516,25 @@ async def test_una_excepcion_no_controlada_devuelve_500_con_mensaje_fijo_y_sin_d
     _assert_cuerpo_de_error(respuesta, 500, "ERROR_INTERNO")
     assert respuesta.json()["mensaje"] == MENSAJE_ERROR_INTERNO
     assert "secreto" not in respuesta.text
+
+
+# ---------------------------------------------------------------------------
+# R-10 — sin documentación anónima fuera de development
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("ruta", ["/docs", "/redoc", "/openapi.json"])
+async def test_fuera_de_development_la_documentacion_responde_404_con_codigo_y_mensaje(ruta):
+    # Arrange — app con las opciones que usa main.py cuando APP_ENV=docker
+    app_de_prueba = FastAPI(**opciones_de_documentacion("docker"))
+    register_exception_handlers(app_de_prueba)
+    transporte = ASGITransport(app=app_de_prueba)
+
+    # Act
+    async with AsyncClient(transport=transporte, base_url="http://test") as cliente_de_prueba:
+        respuesta = await cliente_de_prueba.get(ruta)
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 404, "RECURSO_NO_ENCONTRADO")
 
 
 # ---------------------------------------------------------------------------
