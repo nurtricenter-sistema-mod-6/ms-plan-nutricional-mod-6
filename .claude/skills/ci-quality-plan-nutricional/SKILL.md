@@ -12,7 +12,7 @@ description: Configuración y diagnóstico de la cadena de calidad de ms-plan-nu
 | Linter | `pyproject.toml` → `[tool.ruff]` | Ruff con `select` explícito: `E4, E7, E9, F, W191, E101` |
 | Hook | `.husky/pre-commit` | Ejecuta `npx lint-staged` en cada `git commit` |
 | Archivos en staging | `package.json` → `"lint-staged"` | `*.py` → `uv run ruff check --fix` |
-| CI | `.github/workflows/ci.yml` | `uv sync --locked` → `ruff check` → `pytest tests/unit --cov` → SonarCloud |
+| CI | *(pendiente, Módulo 6)* | Retirado el workflow del Módulo 5; previsto: `uv sync --locked` → `ruff check` → `pytest tests/unit --cov` → SonarCloud |
 | Análisis estático | `sonar-project.properties` | Organización y projectKey de SonarCloud, `src/` y `tests/`, cobertura desde `coverage.xml` |
 
 El linter es **el mismo** en el hook y en el CI. Si el hook pasa, el paso de lint del CI también pasa. Si cambias las reglas en `pyproject.toml`, ambos lugares quedan actualizados.

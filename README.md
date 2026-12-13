@@ -4,10 +4,7 @@
 **Responsable:** Luis Humberto Navarro Ribeiro  
 **Bounded Context:** BC2 – Planificación Nutricional  
 **Diseño del servicio:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Pruebas:** [`tests/README.md`](tests/README.md)  
-**Repositorio:** https://github.com/luishumbertonavarro/ms-plan-nutricional
-
-[![CI](https://github.com/luishumbertonavarro/ms-plan-nutricional/actions/workflows/ci.yml/badge.svg)](https://github.com/luishumbertonavarro/ms-plan-nutricional/actions/workflows/ci.yml)
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=luishumbertonavarro_ms-plan-nutricional&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=luishumbertonavarro_ms-plan-nutricional)
+**Repositorio:** https://github.com/nutricenter-diplo/ms-plan-nutricional-mod-6
 
 Microservicio desarrollado aplicando **Domain Driven Design (DDD)**, **Arquitectura Limpia (Clean Architecture)**
 y **CQRS**, con separación estricta de comandos (escritura) y consultas (lectura). Expone una **API REST**
@@ -176,8 +173,7 @@ Cómo se montan, qué cubre cada capa y por qué la cobertura unitaria y la comp
 común `NUR-TRICENTER-Defensa` del repositorio `ms-api-gateway`, a través del gateway.
 
 **Calidad.** Cada `git commit` pasa Ruff por Husky + lint-staged (`npm install` una vez tras clonar), y
-`.github/workflows/ci.yml` (push y PR a `master`) corre `uv sync --locked` → `ruff check` → pruebas unitarias
-con cobertura → SonarCloud (requiere el secret `SONAR_TOKEN` y *Automatic Analysis* desactivado). Detalle y
+el CI en GitHub Actions está pendiente de reconfigurar en el CI/CD del Módulo 6 (el workflow del Módulo 5, que disparaba en `master`, se retiró; queda en el historial). Detalle y
 diagnóstico: `CLAUDE.md` («CI y calidad») y la skill `.claude/skills/ci-quality-plan-nutricional/SKILL.md`.
 
 ---

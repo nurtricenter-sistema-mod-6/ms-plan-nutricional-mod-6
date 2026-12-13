@@ -65,9 +65,9 @@ igual que `.editorconfig`. No hay formateador: `ruff format` reescribiría buena
 
 ## CI y calidad
 
-- **GitHub Actions** (`.github/workflows/ci.yml`, push/PR a `master`): `uv sync --locked` → `ruff check` →
+- **GitHub Actions:** pendiente de reconfigurar en el CI/CD del Módulo 6 (el workflow del Módulo 5, que disparaba en `master`, se retiró; queda en el historial). Pasos previstos: `uv sync --locked` → `ruff check` →
   `pytest tests/unit --cov --cov-report=xml:coverage.xml` → SonarCloud.
-- **SonarCloud** (`sonar-project.properties`): org `luishumbertonavarro`, key `luishumbertonavarro_ms-plan-nutricional`.
+- **SonarCloud** (`sonar-project.properties`): todavía con la org `luishumbertonavarro` del Módulo 5; se cambia a la de `nutricenter-diplo` al configurar el CI/CD.
   Requiere el secret `SONAR_TOKEN` en GitHub y **Automatic Analysis desactivado** en SonarCloud (si no, el scan del CI falla).
 - Para configurar o diagnosticar hooks/CI/Sonar, carga la skill `ci-quality-plan-nutricional`.
 
