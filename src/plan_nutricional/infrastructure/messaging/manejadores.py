@@ -3,7 +3,13 @@
 - servicio.contratado (tipoServicio = ASESORAMIENTO): habilita el asesoramiento del paciente.
 - contrato.cancelado: revoca el asesoramiento de ese contrato.
 
-Por ahora solo se lleva la réplica local; la creación de planes no se bloquea con ella.
+La réplica `asesoramientos_habilitados` la lee la creación de planes: sin un asesoramiento
+habilitado del paciente no se crea un plan (I-P8, R-4). `contrato.completado` no la revoca: el
+ASESORAMIENTO dura un día en ms-contratos y el plan es su producto.
+
+La cancelación es terminal y no depende del orden de llegada (M3 reencola un fallo transitorio, así
+que `contrato.cancelado` puede procesarse antes que su `servicio.contratado`): si llega primero, deja
+la fila del contrato con `activo = false`, y un `servicio.contratado` posterior no la reactiva.
 
 Un payload que viola el contrato (id ausente, mal formado o en ceros, `fechaInicio` ausente o
 inválida) lanza `ValueError` antes de tocar la base: el consumidor lo manda a la DLQ (D6, M3).
@@ -37,18 +43,28 @@ async def servicio_contratado(session: AsyncSession, payload: dict) -> None:
     fecha_inicio = _fecha_requerida(payload, "fechaInicio", "fecha_inicio")
     asesoramiento = await session.get(AsesoramientoHabilitadoORM, contrato_id)
     if asesoramiento is None:
-        asesoramiento = AsesoramientoHabilitadoORM(contrato_id=contrato_id)
-        session.add(asesoramiento)
-    asesoramiento.paciente_id = paciente_id
-    asesoramiento.fecha_inicio = fecha_inicio
-    asesoramiento.activo = True
+        session.add(AsesoramientoHabilitadoORM(
+            contrato_id=contrato_id, paciente_id=paciente_id, fecha_inicio=fecha_inicio, activo=True
+        ))
+    elif asesoramiento.activo:
+        # Reentrega con otro message_id: repetible.
+        asesoramiento.paciente_id = paciente_id
+        asesoramiento.fecha_inicio = fecha_inicio
+    # Una fila inactiva es un contrato cancelado: no se reactiva.
 
 
 async def contrato_cancelado(session: AsyncSession, payload: dict) -> None:
     contrato_id = uuid_requerido(payload, "contratoId", "contrato_id")
+    # Sin tipoServicio solo se desactiva una fila que ya exista (no hay con qué decidir la marca).
+    es_asesoramiento = (payload.get("tipoServicio") or payload.get("tipo_servicio")) == _ASESORAMIENTO
+    # La marca de cancelación necesita el paciente: se valida antes de tocar la sesión (D6).
+    paciente_id = uuid_requerido(payload, "pacienteId", "paciente_id") if es_asesoramiento else None
     asesoramiento = await session.get(AsesoramientoHabilitadoORM, contrato_id)
     if asesoramiento is not None:
         asesoramiento.activo = False
+    elif es_asesoramiento:
+        # Llegó antes que su servicio.contratado: la marca impide que este lo habilite después.
+        session.add(AsesoramientoHabilitadoORM(contrato_id=contrato_id, paciente_id=paciente_id, activo=False))
 
 
 MANEJADORES: dict[str, Manejador] = {

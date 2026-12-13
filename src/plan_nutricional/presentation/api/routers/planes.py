@@ -40,11 +40,13 @@ from plan_nutricional.application.reloj import Reloj
 from plan_nutricional.domain.exceptions import PlanNoEncontradoError
 from plan_nutricional.domain.model import TipoTiempoComida
 from plan_nutricional.domain.repositories import (
+    AsesoramientoRepository,
     PlanNutricionalRepository,
     PlantillaPlanRepository,
     RecetaCatalogoRepository,
 )
 from plan_nutricional.infrastructure.persistence import (
+    AsesoramientoRepositoryImpl,
     PlanNutricionalRepositoryImpl,
     PlantillaPlanRepositoryImpl,
     RecetaCatalogoRepositoryImpl,
@@ -91,6 +93,12 @@ async def _get_plantilla_repo(
     return PlantillaPlanRepositoryImpl(session)
 
 
+async def _get_asesoramiento_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> AsesoramientoRepository:
+    return AsesoramientoRepositoryImpl(session)
+
+
 def _get_reloj() -> Reloj:
     """D7: el "hoy" del negocio es el de America/La_Paz. Los tests lo sustituyen."""
     return RelojSistema()
@@ -102,8 +110,9 @@ def _get_reloj() -> Reloj:
 async def crear_plan(
     body: CrearPlanRequest,
     repo: PlanNutricionalRepository = Depends(_get_repo),
+    asesoramientos: AsesoramientoRepository = Depends(_get_asesoramiento_repo),
 ):
-    uc = CrearPlanUseCase(repo)
+    uc = CrearPlanUseCase(repo, asesoramientos)
     cmd = CrearPlanCommand(
         paciente_id=body.paciente_id,
         fecha_inicio=body.fecha_inicio,
@@ -127,8 +136,9 @@ async def crear_plan_desde_plantilla(
     repo: PlanNutricionalRepository = Depends(_get_repo),
     plantilla_repo: PlantillaPlanRepository = Depends(_get_plantilla_repo),
     catalogo_repo: RecetaCatalogoRepository = Depends(_get_catalogo_repo),
+    asesoramientos: AsesoramientoRepository = Depends(_get_asesoramiento_repo),
 ):
-    uc = CrearPlanDesdePlantillaUseCase(repo, plantilla_repo, catalogo_repo)
+    uc = CrearPlanDesdePlantillaUseCase(repo, plantilla_repo, catalogo_repo, asesoramientos)
     cmd = CrearPlanDesdePlantillaCommand(
         plantilla_id=body.plantilla_id,
         paciente_id=body.paciente_id,

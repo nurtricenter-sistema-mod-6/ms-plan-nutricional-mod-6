@@ -1,5 +1,6 @@
 from plan_nutricional.application.commands.commands import CrearPlanDesdePlantillaCommand
 from plan_nutricional.domain.exceptions import (
+    AsesoramientoNoHabilitadoError,
     PlantillaNoEncontradaError,
     RecetaCatalogoInactivaError,
     RecetaCatalogoNoEncontradaError,
@@ -10,6 +11,7 @@ from plan_nutricional.domain.model import (
     RecomendacionNutricional,
 )
 from plan_nutricional.domain.repositories import (
+    AsesoramientoRepository,
     PlanNutricionalRepository,
     PlantillaPlanRepository,
     RecetaCatalogoRepository,
@@ -29,10 +31,12 @@ class CrearPlanDesdePlantillaUseCase:
         plan_repo: PlanNutricionalRepository,
         plantilla_repo: PlantillaPlanRepository,
         catalogo_repo: RecetaCatalogoRepository,
+        asesoramientos: AsesoramientoRepository,
     ) -> None:
         self._plan_repo = plan_repo
         self._plantilla_repo = plantilla_repo
         self._catalogo_repo = catalogo_repo
+        self._asesoramientos = asesoramientos
 
     async def ejecutar(self, cmd: CrearPlanDesdePlantillaCommand) -> PlanNutricional:
         plantilla = await self._plantilla_repo.obtener_por_id(cmd.plantilla_id)
@@ -51,6 +55,10 @@ class CrearPlanDesdePlantillaUseCase:
             ),
             recomendacion=RecomendacionNutricional(texto=cmd.recomendacion_texto),
         )
+        # I-P8 (R-4): después de crear(), para que I-P1/I-P2 conserven su código, y antes de
+        # recorrer el catálogo.
+        if not await self._asesoramientos.tiene_asesoramiento_habilitado(plan.paciente_id):
+            raise AsesoramientoNoHabilitadoError(plan.paciente_id)
 
         for plantilla_dia in plantilla.dias:
             for plantilla_tiempo in plantilla_dia.tiempos_comida:

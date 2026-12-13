@@ -12,6 +12,9 @@ from plan_nutricional.infrastructure.persistence.orm_models import (
     RecetaORM,
     TiempoComidaORM,
 )
+from plan_nutricional.infrastructure.persistence.asesoramiento_repository_impl import (
+    AsesoramientoRepositoryImpl,
+)
 from plan_nutricional.infrastructure.persistence.plan_repository_impl import (
     PlanNutricionalRepositoryImpl,
 )
@@ -23,6 +26,7 @@ from plan_nutricional.infrastructure.persistence.receta_catalogo_repository_impl
 )
 
 __all__ = [
+    "AsesoramientoRepositoryImpl",
     "AsyncSessionFactory",
     "get_db_session",
     "Base",

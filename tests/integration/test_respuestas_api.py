@@ -28,14 +28,14 @@ async def _assert_igual_a_su_get(cliente, respuesta, ruta_get: str) -> dict:
     return respuesta.json()
 
 
-async def _crear_plan(cliente) -> str:
-    respuesta = await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))
+async def _crear_plan(cliente, paciente_asesorado) -> str:
+    respuesta = await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
     assert respuesta.status_code == 200, respuesta.text
     return respuesta.json()["id"]
 
 
-async def _plan_con_desayuno(cliente) -> str:
-    plan_id = await _crear_plan(cliente)
+async def _plan_con_desayuno(cliente, paciente_asesorado) -> str:
+    plan_id = await _crear_plan(cliente, paciente_asesorado)
     respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
     assert respuesta.status_code == 200, respuesta.text
     return plan_id
@@ -69,18 +69,18 @@ async def _plantilla_con_desayuno(cliente) -> str:
 # Planes
 # ---------------------------------------------------------------------------
 
-async def test_crear_plan_responde_200_con_el_plan_de_su_get(cliente):
+async def test_crear_plan_responde_200_con_el_plan_de_su_get(cliente, paciente_asesorado):
     # Act
-    respuesta = await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))
+    respuesta = await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
 
     # Assert
     await _assert_igual_a_su_get(cliente, respuesta, f"/planes/{respuesta.json()['id']}")
 
 
-async def test_crear_plan_desde_plantilla_responde_200_con_el_plan_de_su_get(cliente):
+async def test_crear_plan_desde_plantilla_responde_200_con_el_plan_de_su_get(cliente, paciente_asesorado):
     # Arrange
     plantilla_id = await _crear_plantilla(cliente)
-    cuerpo = {**cuerpo_plan(str(uuid4())), "plantillaId": plantilla_id}
+    cuerpo = {**cuerpo_plan(await paciente_asesorado()), "plantillaId": plantilla_id}
     del cuerpo["duracionDias"]
 
     # Act
@@ -90,9 +90,9 @@ async def test_crear_plan_desde_plantilla_responde_200_con_el_plan_de_su_get(cli
     await _assert_igual_a_su_get(cliente, respuesta, f"/planes/{respuesta.json()['id']}")
 
 
-async def test_modificar_la_recomendacion_responde_el_plan_actualizado(cliente):
+async def test_modificar_la_recomendacion_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _crear_plan(cliente)
+    plan_id = await _crear_plan(cliente, paciente_asesorado)
 
     # Act
     respuesta = await cliente.patch(f"/planes/{plan_id}/recomendacion", json={"texto": "Más fibra."})
@@ -102,9 +102,9 @@ async def test_modificar_la_recomendacion_responde_el_plan_actualizado(cliente):
     assert cuerpo["recomendacionTexto"] == "Más fibra."
 
 
-async def test_cambiar_el_estado_responde_el_plan_actualizado(cliente):
+async def test_cambiar_el_estado_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _crear_plan(cliente)
+    plan_id = await _crear_plan(cliente, paciente_asesorado)
 
     # Act
     respuesta = await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevoEstado": "CANCELADO"})
@@ -114,9 +114,9 @@ async def test_cambiar_el_estado_responde_el_plan_actualizado(cliente):
     assert cuerpo["estado"] == "CANCELADO"
 
 
-async def test_agregar_un_tiempo_de_comida_responde_el_plan_actualizado(cliente):
+async def test_agregar_un_tiempo_de_comida_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _crear_plan(cliente)
+    plan_id = await _crear_plan(cliente, paciente_asesorado)
 
     # Act
     respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"})
@@ -125,9 +125,9 @@ async def test_agregar_un_tiempo_de_comida_responde_el_plan_actualizado(cliente)
     await _assert_igual_a_su_get(cliente, respuesta, f"/planes/{plan_id}")
 
 
-async def test_eliminar_un_tiempo_de_comida_responde_el_plan_actualizado(cliente):
+async def test_eliminar_un_tiempo_de_comida_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _plan_con_desayuno(cliente)
+    plan_id = await _plan_con_desayuno(cliente, paciente_asesorado)
 
     # Act
     respuesta = await cliente.delete(f"/planes/{plan_id}/dias/1/tiempos/DESAYUNO")
@@ -136,9 +136,9 @@ async def test_eliminar_un_tiempo_de_comida_responde_el_plan_actualizado(cliente
     await _assert_igual_a_su_get(cliente, respuesta, f"/planes/{plan_id}")
 
 
-async def test_vaciar_un_dia_responde_el_plan_actualizado(cliente):
+async def test_vaciar_un_dia_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _plan_con_desayuno(cliente)
+    plan_id = await _plan_con_desayuno(cliente, paciente_asesorado)
 
     # Act
     respuesta = await cliente.delete(f"/planes/{plan_id}/dias/1")
@@ -147,9 +147,9 @@ async def test_vaciar_un_dia_responde_el_plan_actualizado(cliente):
     await _assert_igual_a_su_get(cliente, respuesta, f"/planes/{plan_id}")
 
 
-async def test_agregar_una_receta_responde_el_plan_actualizado(cliente):
+async def test_agregar_una_receta_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _plan_con_desayuno(cliente)
+    plan_id = await _plan_con_desayuno(cliente, paciente_asesorado)
 
     # Act
     respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos/DESAYUNO/recetas", json=RECETA)
@@ -158,9 +158,9 @@ async def test_agregar_una_receta_responde_el_plan_actualizado(cliente):
     await _assert_igual_a_su_get(cliente, respuesta, f"/planes/{plan_id}")
 
 
-async def test_eliminar_una_receta_responde_el_plan_actualizado(cliente):
+async def test_eliminar_una_receta_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _plan_con_desayuno(cliente)
+    plan_id = await _plan_con_desayuno(cliente, paciente_asesorado)
     recetas = f"/planes/{plan_id}/dias/1/tiempos/DESAYUNO/recetas"
     plan = (await cliente.post(recetas, json=RECETA)).json()
     receta_id = plan["dias"][0]["tiemposComida"][0]["recetas"][0]["id"]
@@ -172,9 +172,9 @@ async def test_eliminar_una_receta_responde_el_plan_actualizado(cliente):
     await _assert_igual_a_su_get(cliente, respuesta, f"/planes/{plan_id}")
 
 
-async def test_agregar_una_receta_desde_el_catalogo_responde_el_plan_actualizado(cliente):
+async def test_agregar_una_receta_desde_el_catalogo_responde_el_plan_actualizado(cliente, paciente_asesorado):
     # Arrange
-    plan_id = await _plan_con_desayuno(cliente)
+    plan_id = await _plan_con_desayuno(cliente, paciente_asesorado)
     receta_catalogo_id = await _crear_receta_catalogo(cliente)
 
     # Act
@@ -315,9 +315,9 @@ async def test_un_cuerpo_en_snake_case_se_rechaza_con_el_campo_en_camel_case(cli
     }
 
 
-async def test_la_respuesta_usa_los_nombres_en_camel_case(cliente):
+async def test_la_respuesta_usa_los_nombres_en_camel_case(cliente, paciente_asesorado):
     # Act
-    plan = (await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))).json()
+    plan = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()
 
     # Assert
     assert {"pacienteId", "fechaInicio", "fechaFin", "duracionDias", "recomendacionTexto"} <= set(plan)

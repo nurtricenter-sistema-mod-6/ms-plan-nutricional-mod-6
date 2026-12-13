@@ -4,6 +4,7 @@ from plan_nutricional.domain.exceptions.catalogo_exceptions import (
     RecetaCatalogoNoEncontradaError,
 )
 from plan_nutricional.domain.exceptions.plan_exceptions import (
+    AsesoramientoNoHabilitadoError,
     DiaFueraDeDuracionError,
     DiaNoEncontradoError,
     FechaInicioFueraDeRangoError,
@@ -29,6 +30,7 @@ from plan_nutricional.domain.exceptions.plantilla_exceptions import (
 )
 
 __all__ = [
+    "AsesoramientoNoHabilitadoError",
     "FechaInicioFueraDeRangoError",
     "IdInvalidoError",
     "DiaFueraDeDuracionError",

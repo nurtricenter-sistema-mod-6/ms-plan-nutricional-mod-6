@@ -30,6 +30,7 @@ import asyncio
 import os
 from collections.abc import AsyncGenerator
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import jwt
 
@@ -41,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from plan_nutricional.infrastructure.config.settings import settings
+from plan_nutricional.infrastructure.messaging.manejadores import servicio_contratado
 from plan_nutricional.infrastructure.persistence import get_db_session
 from plan_nutricional.presentation.api.main import app
 
@@ -219,3 +221,34 @@ async def cliente(fabrica_sesion) -> AsyncGenerator[AsyncClient, None]:
     finally:
         app.dependency_overrides.clear()
         settings.auth_habilitada = auth_previa
+
+
+# ---------------------------------------------------------------------------
+# Precondición de I-P8: el paciente tiene un ASESORAMIENTO contratado (R-4)
+# ---------------------------------------------------------------------------
+
+@pytest_asyncio.fixture
+async def paciente_asesorado(fabrica_sesion):
+    """Habilita el asesoramiento de un paciente como lo hace el evento `servicio.contratado`.
+
+    Usa el manejador real del consumidor sobre la transacción del test (se revierte al final),
+    así que el plan se crea por el mismo camino que en producción. Devuelve el id del paciente
+    en texto; sin argumento genera uno nuevo.
+    """
+
+    async def _habilitar(paciente_id: str | None = None) -> str:
+        paciente = paciente_id or str(uuid4())
+        async with fabrica_sesion() as sesion:
+            await servicio_contratado(
+                sesion,
+                {
+                    "contratoId": str(uuid4()),
+                    "pacienteId": paciente,
+                    "tipoServicio": "ASESORAMIENTO",
+                    "fechaInicio": "2026-01-01",
+                },
+            )
+            await sesion.commit()
+        return paciente
+
+    return _habilitar

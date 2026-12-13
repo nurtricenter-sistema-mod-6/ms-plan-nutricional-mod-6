@@ -109,3 +109,15 @@ class IdInvalidoError(PlanNutricionalDomainError):
         partes = campo.split("_")
         campo_camel = partes[0] + "".join(parte.capitalize() for parte in partes[1:])
         super().__init__(f"El identificador '{campo_camel}' no tiene un formato válido.")
+
+
+class AsesoramientoNoHabilitadoError(PlanNutricionalDomainError):
+    """I-P8 (R-4): el plan es el producto de un asesoramiento contratado en ms-contratos."""
+
+    codigo = "ASESORAMIENTO_NO_HABILITADO"
+
+    def __init__(self, paciente_id: UUID):
+        super().__init__(
+            f"El paciente '{paciente_id}' no tiene un asesoramiento nutricional contratado "
+            f"y vigente: contrátelo antes de crear el plan."
+        )

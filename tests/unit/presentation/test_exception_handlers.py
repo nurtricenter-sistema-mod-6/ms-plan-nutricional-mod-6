@@ -17,7 +17,7 @@ cubren `tests/integration/test_planes_api_flujo_incorrecto.py` y
 
 import json
 from datetime import date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
@@ -36,6 +36,7 @@ from plan_nutricional.domain.exceptions import (
     IdInvalidoError,
     PlanNoEncontradoError,
     PlanNoModificableError,
+    AsesoramientoNoHabilitadoError,
     PlanNutricionalDomainError,
     PlantillaDiaDuplicadoError,
     PlantillaDiaFueraDeDuracionError,
@@ -94,6 +95,7 @@ CASOS = [
     ),
     # 409 — conflicto con el estado actual del recurso o con los datos existentes
     (PlanNoModificableError(EstadoPlan.FINALIZADO), 409, "PLAN_NO_MODIFICABLE"),
+    (AsesoramientoNoHabilitadoError(UUID(int=1)), 400, "ASESORAMIENTO_NO_HABILITADO"),
     (
         TransicionEstadoInvalidaError(EstadoPlan.FINALIZADO, EstadoPlan.ACTIVO),
         409,

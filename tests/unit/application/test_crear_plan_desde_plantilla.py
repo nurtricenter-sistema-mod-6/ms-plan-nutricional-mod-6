@@ -24,6 +24,7 @@ from plan_nutricional.application.use_cases.crear_plan_desde_plantilla import (
     CrearPlanDesdePlantillaUseCase,
 )
 from plan_nutricional.domain.exceptions import (
+    AsesoramientoNoHabilitadoError,
     PlantillaNoEncontradaError,
     RecetaCatalogoInactivaError,
     RecetaCatalogoNoEncontradaError,
@@ -32,10 +33,10 @@ from plan_nutricional.domain.model import EstadoPlan, RecetaCatalogo, TipoTiempo
 
 
 @pytest.fixture
-def caso_de_uso(plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock):
-    # Ojo al orden de los parámetros: (plan_repo, plantilla_repo, catalogo_repo)
+def caso_de_uso(plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock, asesoramiento_repo_mock):
+    # Ojo al orden de los parámetros: (plan_repo, plantilla_repo, catalogo_repo, asesoramiento_repo)
     return CrearPlanDesdePlantillaUseCase(
-        plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock
+        plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock, asesoramiento_repo_mock
     )
 
 
@@ -250,4 +251,26 @@ async def test_una_receta_inactiva_del_catalogo_aborta_la_creacion_sin_persistir
     with pytest.raises(RecetaCatalogoInactivaError):
         await caso_de_uso.ejecutar(comando(plantilla.id))
 
+    plan_repo_mock.guardar.assert_not_awaited()
+
+
+async def test_sin_asesoramiento_habilitado_lanza_error_y_no_persiste(
+    caso_de_uso,
+    plan_repo_mock,
+    plantilla_repo_mock,
+    asesoramiento_repo_mock,
+    construir_plantilla,
+    comando,
+):
+    # Arrange — I-P8 (R-4): el plan es el producto de un asesoramiento contratado
+    plantilla = construir_plantilla()
+    plantilla_repo_mock.obtener_por_id.return_value = plantilla
+    asesoramiento_repo_mock.tiene_asesoramiento_habilitado.return_value = False
+    cmd = comando(plantilla.id)
+
+    # Act / Assert
+    with pytest.raises(AsesoramientoNoHabilitadoError):
+        await caso_de_uso.ejecutar(cmd)
+
+    asesoramiento_repo_mock.tiene_asesoramiento_habilitado.assert_awaited_once_with(cmd.paciente_id)
     plan_repo_mock.guardar.assert_not_awaited()

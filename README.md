@@ -348,7 +348,7 @@ Todo error responde `{"codigo": "...", "mensaje": "..."}`. No se usa 422:
 
 | Caso | HTTP | `codigo` |
 |---|---|---|
-| Regla de negocio (`DIA_FUERA_DE_DURACION`, `PLANTILLA_DIA_FUERA_DE_DURACION`, `FECHA_INICIO_FUERA_DE_RANGO`) | 400 | el de la regla |
+| Regla de negocio (`DIA_FUERA_DE_DURACION`, `PLANTILLA_DIA_FUERA_DE_DURACION`, `FECHA_INICIO_FUERA_DE_RANGO`, `ASESORAMIENTO_NO_HABILITADO`) | 400 | el de la regla |
 | Recurso inexistente (`PLAN_NO_ENCONTRADO`, `DIA_NO_ENCONTRADO`, `TIEMPO_COMIDA_NO_ENCONTRADO`, `RECETA_NO_ENCONTRADA`, `RECETA_CATALOGO_NO_ENCONTRADA`, `PLANTILLA_*_NO_ENCONTRADO/A`; D2: un id que no existe es 400) | 400 | el del recurso |
 | UUID mal formado en la ruta o la query · `paciente_id` en ceros (`IdInvalidoError`) | 400 | `ID_INVALIDO` («El identificador '{campo}' no tiene un formato válido.», campo en camelCase) |
 | Cuerpo o parámetro inválido, texto más largo que su columna, número que no cabe | 400 | `SOLICITUD_INVALIDA` («El campo '{campo}' no tiene un valor válido.», campo en camelCase; «La solicitud no es válida.» si no hay campo) |
@@ -421,7 +421,7 @@ HTTP síncrono entre servicios). No hay ningún puerto hacia ms-pacientes.
 | Dato | Origen | Cómo llega |
 |---|---|---|
 | Identidad del paciente | **ms-pacientes** (BC1) | Solo el `paciente_id` (UUID) del plan; sus datos no se consultan |
-| Asesoramiento contratado | **ms-contratos** (BC3) | Eventos `servicio.contratado` (ASESORAMIENTO) y `contrato.cancelado`, en la réplica `asesoramientos_habilitados` |
+| Asesoramiento contratado | **ms-contratos** (BC3) | Eventos `servicio.contratado` (ASESORAMIENTO) y `contrato.cancelado`, en la réplica `asesoramientos_habilitados`. Sin un asesoramiento vigente no se crea un plan: 400 `ASESORAMIENTO_NO_HABILITADO` (I-P8) |
 
 ---
 

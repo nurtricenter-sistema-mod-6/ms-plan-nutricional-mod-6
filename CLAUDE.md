@@ -16,7 +16,7 @@ SQLAlchemy async + PostgreSQL 15 + aio-pika, Python >= 3.12, gestionado con **uv
 | Prefijo en el gateway | `/plan-nutricional/**` (el gateway reenvía quitando el prefijo) |
 | Cola (M1, M2) | `ms-plan-nutricional.eventos` con DLQ `ms-plan-nutricional.eventos.dlq` |
 | Publica | `plan_nutricional.creado`, `.actualizado`, `.finalizado`, `.cancelado` |
-| Consume | `servicio.contratado`, `contrato.cancelado` (réplica `asesoramientos_habilitados`) |
+| Consume | `servicio.contratado`, `contrato.cancelado` (réplica `asesoramientos_habilitados`, que habilita la creación de planes: I-P8) |
 
 El diseño completo (21 secciones) está en `docs/DESIGN.md`; las pruebas, en `tests/README.md`.
 La documentación y los nombres de test están en español: mantené ese idioma.
@@ -138,6 +138,10 @@ src/plan_nutricional/
 - **I-P1 / I-P2**: `crear()` rechaza un `paciente_id` en ceros (400 `ID_INVALIDO`, campo `pacienteId`; D6) y
   una `fecha_inicio` fuera de 2000-01-01..2099-12-31 (400 `FECHA_INICIO_FUERA_DE_RANGO`), antes de cualquier
   `timedelta`.
+- **I-P8 (R-4)**: un plan (directo o desde plantilla) solo se crea si el paciente tiene un ASESORAMIENTO
+  activo en la réplica `asesoramientos_habilitados`; si no, 400 `ASESORAMIENTO_NO_HABILITADO`. Lo comprueban los
+  dos casos de uso con el puerto `AsesoramientoRepository`, después de `crear()`. En los tests de integración, la
+  fixture `paciente_asesorado` siembra la réplica dentro de la transacción reversible.
 - **I-P**: el plan nace con exactamente los días `1..N`; no se agregan ni se borran (`DELETE /dias/{n}` vacía
   el día). Fuera de `1..N` → 400 `DIA_FUERA_DE_DURACION`.
 - Las recetas del plan son **copias** de las del catálogo (K5): editar o desactivar el catálogo no altera

@@ -35,14 +35,14 @@ Permite al nutricionista armar y mantener el **Plan nutricional** de un paciente
 - un **catálogo de recetas** reutilizable, y
 - **plantillas de plan** (estructura de días, tiempos y referencias al catálogo) a partir de las cuales se genera un plan.
 
-El servicio publica el ciclo de vida del plan (`plan_nutricional.*`) para que otros contextos (catering, contratos, producción) reaccionen, y mantiene una réplica local de los contratos de asesoramiento (`asesoramientos_habilitados`), que hoy ningún caso de uso lee.
+El servicio publica el ciclo de vida del plan (`plan_nutricional.*`) para que otros contextos (catering, contratos, producción) reaccionen, y mantiene una réplica local de los contratos de asesoramiento (`asesoramientos_habilitados`): un plan solo se crea para un paciente con un ASESORAMIENTO contratado y vigente (I-P8, R-4), porque el plan es el producto de ese servicio.
 
 ## 2. Ubicación en el sistema
 
 | Aspecto | Valor |
 |---|---|
 | Contexto | BC2 Plan nutricional (Planificación nutricional) |
-| Rol en el context map | Proveedor de eventos del plan (upstream de catering, contratos y producción); consumidor de contratos para la réplica de asesoramiento |
+| Rol en el context map | Proveedor de eventos del plan (upstream de catering, contratos y producción); consumidor de contratos: la réplica de asesoramiento habilita la creación de planes (I-P8) |
 | Upstream | `ms-contratos-facturacion` (BC3): `servicio.contratado`, `contrato.cancelado` |
 | Downstream | catering (`plan_nutricional.creado`, `.finalizado`, `.cancelado`), contratos (`plan_nutricional.creado`), producción (`plan_nutricional.actualizado`). Detalle en §9 |
 | Prefijo en el gateway | `/plan-nutricional/**` (el gateway reenvía quitando el prefijo) |
@@ -76,8 +76,8 @@ Cada caso de uso es una clase en `src/plan_nutricional/application/use_cases/` (
 
 | Caso de uso | Actor | Resultado |
 |---|---|---|
-| `CrearPlanUseCase` | admin, nutricionista | Crea el plan ACTIVO con sus N días vacíos y publica `plan_nutricional.creado` |
-| `CrearPlanDesdePlantillaUseCase` | admin, nutricionista | Igual, con la duración de la plantilla, llenando días, tiempos y recetas (copia del catálogo) |
+| `CrearPlanUseCase` | admin, nutricionista | Crea el plan ACTIVO con sus N días vacíos y publica `plan_nutricional.creado`; exige el asesoramiento del paciente (I-P8) |
+| `CrearPlanDesdePlantillaUseCase` | admin, nutricionista | Igual, con la duración de la plantilla, llenando días, tiempos y recetas (copia del catálogo); también exige I-P8 |
 | `AgregarTiempoComidaUseCase` / `EliminarTiempoComidaUseCase` | admin, nutricionista | Altera los tiempos de un día |
 | `AgregarRecetaUseCase` / `AgregarRecetaDesdeCatalogoUseCase` / `EliminarRecetaUseCase` | admin, nutricionista | Altera las recetas de un tiempo de comida (la segunda copia la receta del catálogo) |
 | `VaciarDiaUseCase` | admin, nutricionista | Quita los tiempos de un día; el día sigue existiendo |
@@ -163,6 +163,7 @@ La factoría `PlanNutricional.crear()` valida; el constructor `__init__` (rehidr
 | I-P2 | `fecha_inicio` entre 2000-01-01 y 2099-12-31 (`FECHA_INICIO_FUERA_DE_RANGO`); se valida antes del `timedelta` para que una fecha extrema no llegue a 500 | — | `PlanNutricional.crear` |
 | I-P3 | Duración solo 15 o 30 días (`ValueError` del VO → 400 `VALOR_INVALIDO`) | Planes de 15 o 30 días | `DuracionPlan` en `value_objects.py` |
 | I-P4 | Necesidad nutricional sin valores negativos | — | `NecesidadNutricional` |
+| I-P8 (R-4) | El paciente tiene un ASESORAMIENTO contratado y vigente en la réplica `asesoramientos_habilitados` (`activo = true`); si no, `ASESORAMIENTO_NO_HABILITADO` (400) y no se guarda nada. Se comprueba después de `crear()`, así `ID_INVALIDO` y `FECHA_INICIO_FUERA_DE_RANGO` conservan su prioridad | El plan es el resultado del asesoramiento nutricional contratado | `CrearPlanUseCase` y `CrearPlanDesdePlantillaUseCase`, con el puerto `AsesoramientoRepository` (cruza otro contexto: no vive en el agregado) |
 | I-P5 | Recomendación no vacía | — | `RecomendacionNutricional` |
 | I-P6 | Un plan que no está `ACTIVO` rechaza toda modificación (`PLAN_NO_MODIFICABLE`, 409) | — | `_verificar_modificable` (no cubre `cambiar_estado`, que usa la tabla de transiciones) |
 | I-P7 | Transiciones válidas: solo `ACTIVO → FINALIZADO` y `ACTIVO → CANCELADO` (`TRANSICION_ESTADO_INVALIDA`, 409) | — | `PlanNutricional.cambiar_estado` |
@@ -234,16 +235,16 @@ Los contratos de los eventos los fija el catálogo de eventos de integración de
 | Routing key | Manejador | Efecto | Idempotencia |
 |---|---|---|---|
 | `servicio.contratado` | `manejadores.servicio_contratado` | Si `tipoServicio == "ASESORAMIENTO"`: upsert en `asesoramientos_habilitados` con `activo = true`. Otros tipos: ignora. Exige `contratoId`, `pacienteId` y `fechaInicio` | Inbox (`eventos_procesados`) + el upsert es repetible |
-| `contrato.cancelado` | `manejadores.contrato_cancelado` | `activo = false` en el contrato, si existe. Exige `contratoId` | Inbox + repetible |
+| `contrato.cancelado` | `manejadores.contrato_cancelado` | `activo = false` en el contrato. Si llega antes que su `servicio.contratado` (M3 reencola un fallo transitorio) y es de un ASESORAMIENTO, deja la fila con `activo = false`: la cancelación es terminal y un `servicio.contratado` posterior no la reactiva. Exige `contratoId`, y `pacienteId` si es un ASESORAMIENTO | Inbox + repetible |
 
 - Los consumidores toleran camelCase y snake_case (M7): helper `campo(payload, "contratoId", "contrato_id")`.
 - **Validación del contrato (D6, M3).** Antes de tocar la sesión, el manejador lee los ids con `uuid_requerido(payload, "contratoId", "contrato_id")` (`consumidor.py`): un id ausente, mal formado o en ceros (`00000000-…`) lanza `ValueError`. En `servicio.contratado`, `fechaInicio` es obligatoria (catálogo §5) y una ausente, vacía o que no es fecha también lanza `ValueError`. `procesar` convierte ese `ValueError` en `MensajeInvalidoError` y el mensaje va **directo a la DLQ**, sin réplica ni fila de inbox. Tests: `tests/unit/infrastructure/test_manejadores.py` y `tests/integration/test_consumidor_inbox.py`.
-- **Sin efecto de negocio todavía.** Los dos eventos solo mantienen la réplica: ningún caso de uso la lee y la creación de planes no exige un asesoramiento vigente (comentario de `manejadores.py`). Por eso el catálogo (§5) lista a plan en «solo log / réplica» y no «con efecto»; M8 se cumple porque catering y producción sí actúan sobre ellos. Exigir el asesoramiento para crear un plan queda como trabajo futuro (R-4 de la revisión).
+- **Efecto de negocio (R-4).** La réplica habilita la creación de planes (I-P8): sin un `servicio.contratado` de ASESORAMIENTO, o después de su `contrato.cancelado`, `POST /planes` y `POST /planes/desde-plantilla` responden 400 `ASESORAMIENTO_NO_HABILITADO`. El catálogo (§5) lista a plan como consumidor «con efecto» de los dos eventos. `contrato.completado` no se consume: el ASESORAMIENTO dura un día en ms-contratos y el plan es su producto (§18).
 - Comportamiento ante fallos: ver §21.
 
 ### 9.3 Réplicas y read models
 
-`asesoramientos_habilitados` (contrato_id, paciente_id, fecha_inicio, activo) es la única réplica. El plan no consulta datos de otros contextos.
+`asesoramientos_habilitados` (contrato_id, paciente_id, fecha_inicio, activo) es la única réplica. La lee `AsesoramientoRepositoryImpl.tiene_asesoramiento_habilitado` (un `EXISTS` por `paciente_id` y `activo`) para I-P8; el plan no consulta otros datos de otros contextos.
 
 ### 9.4 No hay puerto hacia ms-pacientes
 
@@ -345,6 +346,7 @@ sequenceDiagram
     C->>R: POST /planes (JWT, rol N/A)
     R->>UC: CrearPlanCommand
     UC->>D: crear() valida I-P1, I-P2; genera días 1..N
+    UC->>DB: I-P8: ¿asesoramiento activo del paciente? (réplica)
     UC->>Repo: guardar(plan)
     Repo->>DB: INSERT plan + días + fila outbox (misma sesión)
     Repo->>DB: flush()
@@ -400,6 +402,7 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }`. Los códigos genér
 | `TIEMPO_COMIDA_NO_ENCONTRADO` | 400 | El día no tiene ese tiempo |
 | `RECETA_NO_ENCONTRADA` | 400 | El tiempo no tiene esa receta |
 | `FECHA_INICIO_FUERA_DE_RANGO` | 400 | Fuera de 2000-01-01..2099-12-31 |
+| `ASESORAMIENTO_NO_HABILITADO` | 400 | El paciente no tiene un ASESORAMIENTO contratado y vigente (I-P8, R-4) |
 | `ID_INVALIDO` | 400 | Id mal formado en ruta o query, o `pacienteId` en ceros |
 | `PLAN_NO_MODIFICABLE` | 409 | Plan no `ACTIVO` |
 | `TRANSICION_ESTADO_INVALIDA` | 409 | Cambio de estado no permitido |
@@ -500,6 +503,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 |---|---|---|
 | I-P: el plan nace con los días `1..N` | `plan_nutricional.py` (`crear`, `_obtener_dia`) | `tests/unit/domain/test_plan_nutricional.py` |
 | I-P1 / I-P2 | `plan_nutricional.py` | `test_plan_nutricional.py`; `test_errores_y_seguridad.py` (400 `ID_INVALIDO`, `FECHA_INICIO_FUERA_DE_RANGO`) |
+| I-P8: el plan exige el asesoramiento (R-4) | `crear_plan.py`, `crear_plan_desde_plantilla.py`, `asesoramiento_repository_impl.py` | `test_crear_plan.py`, `test_crear_plan_desde_plantilla.py`; `tests/integration/test_planes_api_flujo_incorrecto.py` (sin réplica, contrato cancelado, desde plantilla) y la fixture `paciente_asesorado` de `tests/integration/conftest.py` |
 | Ciclo de vida (I-P6, I-P7) | `plan_nutricional.py` (`cambiar_estado`, `_verificar_modificable`) | `test_plan_nutricional.py`, `tests/unit/application/test_cambiar_estado_plan.py` |
 | VOs (duración, porción, necesidad, recomendación) | `value_objects.py` | `tests/unit/domain/test_value_objects.py` |
 | Receta copia del catálogo (K5) | `agregar_receta_desde_catalogo.py`, `crear_plan_desde_plantilla.py` | `test_agregar_receta_desde_catalogo.py`, `test_crear_plan_desde_plantilla.py` |
@@ -564,7 +568,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **D2: «no encontrado» es 400** con código de entidad; 404 solo para un path inexistente; sin 422 | Regla común de errores del sistema |
 | **200 con el recurso en toda escritura**, camelCase en HTTP; snake_case en eventos | A5 para HTTP; M7 mantiene el estilo del productor Python |
 | **El repositorio hace `flush()` en `guardar`** | Un error de base se traduce a 400/409 antes de responder |
-| **Réplica de asesoramiento sin bloqueo** | Por ahora solo se mantiene; la creación de planes no depende de ella |
+| **El plan exige el asesoramiento (I-P8, R-4)** | El plan es el producto del ASESORAMIENTO contratado en ms-contratos: la réplica lo habilita y su cancelación lo revoca. `contrato.completado` no revoca: el ASESORAMIENTO dura un día y el job diario de contratos lo completa, pero el plan que produjo sigue su curso. Es una precondición sobre una réplica de otro BC, como `C1_PACIENTE_DESCONOCIDO` en contratos: 400 y no 409 |
 | **Sin HTTP síncrono entre servicios (A4)**: no hay puerto ni adaptador hacia ms-pacientes | Los datos de otros servicios llegan por eventos |
 | **Alembic con SQL escrito a mano** (`migrations/sql/`), no autogenerado | El esquema ya existía en SQL; la cadena parte del esquema más antiguo para migrar también volúmenes anteriores (§14.4) |
 | **Sin contenedor de DI**; routers anotan el puerto ABC | Test unitario vigila la inversión de dependencias |
@@ -576,7 +580,6 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 |---|---|
 | **Sin control de concurrencia optimista** (§14.3): la regla común contempla `CONFLICTO_DE_CONCURRENCIA`, pero aquí no se implementa | Conocida |
 | **`plantilla_origen_id` siempre `null`** en `plan_nutricional.creado`, incluso para un plan creado desde plantilla | Conocida; el catálogo lo lista como campo del evento |
-| **Réplica `asesoramientos_habilitados` sin lector** | Conocida; es una dependencia viva por el consumidor, pero sin uso de lectura |
 | **Plan de asesoramiento de 30 días admitido**: el caso de estudio pide 15, pero `DuracionPlan` acepta 15 o 30 sin distinguir el servicio, porque el plan no conoce el servicio contratado | Conocida y aceptada |
 
 ## 20. Fuera de alcance

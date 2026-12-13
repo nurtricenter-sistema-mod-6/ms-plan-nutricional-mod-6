@@ -100,6 +100,15 @@ async def test_contrato_cancelado_con_contrato_id_en_ceros_lanza_error_de_contra
         await contrato_cancelado(None, payload)
 
 
+async def test_contrato_cancelado_de_asesoramiento_con_paciente_id_en_ceros_lanza_error_de_contrato():
+    # Arrange — la cancelación de un ASESORAMIENTO puede dejar una marca: necesita el paciente (D6)
+    payload = {"contratoId": _PACIENTE, "pacienteId": _NIL, "tipoServicio": "ASESORAMIENTO"}
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="pacienteId"):
+        await contrato_cancelado(None, payload)
+
+
 async def test_contrato_cancelado_en_snake_case_con_contrato_id_en_ceros_lanza_error_de_contrato():
     # Arrange
     payload = {"contrato_id": _NIL, "paciente_id": _PACIENTE}

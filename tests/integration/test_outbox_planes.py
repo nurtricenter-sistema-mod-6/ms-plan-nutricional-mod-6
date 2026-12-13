@@ -12,8 +12,6 @@ El relay (publicar, marcar `publicado_en` y el tope de intentos) se prueba en
 `test_outbox_relay.py`, con un exchange falso: la suite no tiene un broker propio.
 """
 
-from uuid import uuid4
-
 import pytest
 from sqlalchemy import func, select
 
@@ -34,9 +32,9 @@ async def _contar_filas_de_outbox(fabrica_sesion) -> int:
         return (await session.execute(select(func.count()).select_from(OutboxORM))).scalar_one()
 
 
-async def test_crear_plan_persiste_el_plan_y_una_fila_de_outbox_pendiente(cliente, fabrica_sesion):
+async def test_crear_plan_persiste_el_plan_y_una_fila_de_outbox_pendiente(cliente, fabrica_sesion, paciente_asesorado):
     # Arrange
-    paciente_id = str(uuid4())
+    paciente_id = await paciente_asesorado()
 
     # Act
     respuesta = await cliente.post("/planes", json=cuerpo_plan(paciente_id))
@@ -60,9 +58,9 @@ async def test_crear_plan_persiste_el_plan_y_una_fila_de_outbox_pendiente(client
     assert fila.intentos == 0
 
 
-async def test_crear_plan_rechazado_por_una_regla_no_escribe_en_el_outbox(cliente, fabrica_sesion):
+async def test_crear_plan_rechazado_por_una_regla_no_escribe_en_el_outbox(cliente, fabrica_sesion, paciente_asesorado):
     # Arrange
-    paciente_id = str(uuid4())
+    paciente_id = await paciente_asesorado()
     filas_antes = await _contar_filas_de_outbox(fabrica_sesion)
 
     # Act
@@ -76,12 +74,13 @@ async def test_crear_plan_rechazado_por_una_regla_no_escribe_en_el_outbox(client
 
 
 async def test_crear_plan_que_la_base_rechaza_al_guardar_descarta_tambien_su_fila_de_outbox(
-    cliente, fabrica_sesion
+    cliente, fabrica_sesion,
+    paciente_asesorado,
 ):
     """El repositorio ya añadió la fila de outbox a la sesión cuando PostgreSQL rechaza el plan
     (texto con NUL) en el `flush`: el rollback de la petición debe llevarse las dos cosas."""
     # Arrange
-    paciente_id = str(uuid4())
+    paciente_id = await paciente_asesorado()
     filas_antes = await _contar_filas_de_outbox(fabrica_sesion)
     cuerpo = {**cuerpo_plan(paciente_id), "recomendacionTexto": "a\u0000b"}
 

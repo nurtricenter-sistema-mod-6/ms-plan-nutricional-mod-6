@@ -121,9 +121,9 @@ async def _fila_de_outbox_del_paciente(fabrica_sesion, paciente_id: str) -> Outb
         return (await session.execute(consulta)).scalar_one()
 
 
-async def test_la_fila_de_outbox_de_una_peticion_guarda_su_correlation_id(cliente, fabrica_sesion):
+async def test_la_fila_de_outbox_de_una_peticion_guarda_su_correlation_id(cliente, fabrica_sesion, paciente_asesorado):
     # Arrange
-    paciente_id = str(uuid4())
+    paciente_id = await paciente_asesorado()
 
     # Act
     respuesta = await cliente.post(

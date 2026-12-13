@@ -20,6 +20,7 @@ import inspect
 from fastapi import FastAPI
 
 from plan_nutricional.domain.repositories import (
+    AsesoramientoRepository,
     PlanNutricionalRepository,
     PlantillaPlanRepository,
     RecetaCatalogoRepository,
@@ -100,6 +101,7 @@ def test_cada_router_inyecta_el_puerto_del_dominio_y_no_la_implementacion():
         (planes._get_repo, PlanNutricionalRepository),
         (planes._get_catalogo_repo, RecetaCatalogoRepository),
         (planes._get_plantilla_repo, PlantillaPlanRepository),
+        (planes._get_asesoramiento_repo, AsesoramientoRepository),
         (catalogo_recetas._get_repo, RecetaCatalogoRepository),
         (plantillas._get_repo, PlantillaPlanRepository),
         (plantillas._get_catalogo_repo, RecetaCatalogoRepository),

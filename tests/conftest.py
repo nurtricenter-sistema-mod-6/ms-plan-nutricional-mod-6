@@ -32,6 +32,7 @@ from plan_nutricional.domain.model import (
     RecomendacionNutricional,
 )
 from plan_nutricional.domain.repositories import (
+    AsesoramientoRepository,
     PlanNutricionalRepository,
     PlantillaPlanRepository,
     RecetaCatalogoRepository,
@@ -150,6 +151,14 @@ def catalogo_repo_mock() -> AsyncMock:
     """Doble de RecetaCatalogoRepository. Por defecto ningún nombre está ocupado."""
     mock = AsyncMock(spec=RecetaCatalogoRepository)
     mock.existe_con_nombre.return_value = False
+    return mock
+
+
+@pytest.fixture
+def asesoramiento_repo_mock() -> AsyncMock:
+    """Doble de AsesoramientoRepository. Por defecto el paciente tiene el asesoramiento habilitado (I-P8)."""
+    mock = AsyncMock(spec=AsesoramientoRepository)
+    mock.tiene_asesoramiento_habilitado.return_value = True
     return mock
 
 
