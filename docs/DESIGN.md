@@ -592,7 +592,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 
 | Variable | Valor por defecto | Uso |
 |---|---|---|
-| `DATABASE_URL` | `postgresql+asyncpg://postgres:password@localhost:5434/db_plan_nutricional` (solo desarrollo; el `.env` y el compose la fijan con `PLAN_NUTRICIONAL_DB_PASSWORD`) | Base de datos |
+| `DATABASE_URL` | — (obligatoria, S6: sin ella no arranca; el `.env` y el compose la fijan con `PLAN_NUTRICIONAL_DB_PASSWORD`, p. ej. `postgresql+asyncpg://postgres:<PLAN_NUTRICIONAL_DB_PASSWORD>@localhost:5434/db_plan_nutricional`) | Base de datos |
 | `APP_ENV`, `LOG_LEVEL` | `development`, `INFO` | Entorno y log (formato `%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s`; `-` fuera de una petición o mensaje, H3) |
 | `MAX_TAMANO_SOLICITUD_BYTES` | `1048576` | Límite de cuerpo (413) |
 | `AUTH_HABILITADA` | `true` | S2; `false` solo en desarrollo |

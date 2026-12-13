@@ -96,7 +96,7 @@ cp .env.example .env
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Copiar del `.env` de `ms-api-gateway`: deben ser idénticas en todo el sistema |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Copiar del `.env` de `ms-api-gateway` (el usuario lo crea RabbitMQ al iniciar su volumen) |
 | `PLAN_NUTRICIONAL_DB_PASSWORD` | Propia: letras y dígitos, por ejemplo `openssl rand -base64 24 \| tr -dc A-Za-z0-9` |
-| `DATABASE_URL`, `APP_ENV`, `LOG_LEVEL` | Solo para correr en el host: `postgresql+asyncpg://postgres:<PLAN_NUTRICIONAL_DB_PASSWORD>@localhost:5434/db_plan_nutricional` |
+| `DATABASE_URL`, `APP_ENV`, `LOG_LEVEL` | Solo para correr en el host; `DATABASE_URL` es obligatoria (sin valor por defecto, S6): `postgresql+asyncpg://postgres:<PLAN_NUTRICIONAL_DB_PASSWORD>@localhost:5434/db_plan_nutricional` |
 
 La base fija su contraseña al crear el volumen: si se cambia `PLAN_NUTRICIONAL_DB_PASSWORD`, hay que recrear el volumen
 (`docker compose -f ms-plan-nutricional-docker-compose.yml down -v`, borra los datos).
