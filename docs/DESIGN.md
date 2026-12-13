@@ -532,6 +532,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 | `RABBITMQ_EXCHANGE`, `RABBITMQ_COLA` | `nurtricenter.events`, `ms-plan-nutricional.eventos` | Topología |
 | `OUTBOX_INTERVALO_SEGUNDOS` | `2.0` | Frecuencia del relay |
 | `CONSUL_URL`, `SERVICIO_NOMBRE`, `SERVICIO_PUERTO` | vacío, `ms-plan-nutricional`, `8000` | Registro en Consul (vacío = no se registra) |
+| `SERVICIO_DIRECCION` | vacío | Dirección que se anuncia en Consul y que usa su health check. Vacío = la IP del hostname; si no resuelve, `127.0.0.1` con un warning (R-19) |
 
 ### Ejecución
 

@@ -48,7 +48,8 @@ async def lifespan(app: FastAPI):
         from plan_nutricional.infrastructure.discovery.consul import RegistroConsul
 
         registro = RegistroConsul(
-            settings.consul_url, settings.servicio_nombre, settings.servicio_puerto
+            settings.consul_url, settings.servicio_nombre, settings.servicio_puerto,
+            direccion=settings.servicio_direccion or None,
         )
         registro.iniciar()
     for proceso in procesos:
