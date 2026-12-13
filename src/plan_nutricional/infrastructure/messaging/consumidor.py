@@ -36,6 +36,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from plan_nutricional.domain.exceptions import PlanNutricionalDomainError
+from plan_nutricional.infrastructure.correlacion import es_valido, establecer
 from plan_nutricional.infrastructure.persistence.orm_models import EventoProcesadoORM
 
 logger = logging.getLogger(__name__)
@@ -137,9 +138,18 @@ class ConsumidorEventos:
         return cola
 
     async def _al_recibir(self, mensaje: AbstractIncomingMessage) -> None:
+        routing_key = mensaje.routing_key or ""
+        id_mensaje = _id_efectivo(routing_key, mensaje.body, mensaje.message_id)
+        # H3: los logs de la entrega (también el de la DLQ) llevan el id de correlación.
+        with establecer(_correlacion(mensaje.correlation_id, id_mensaje)):
+            await self._confirmar(mensaje, routing_key)
+
+    async def _confirmar(self, mensaje: AbstractIncomingMessage, routing_key: str) -> None:
         error: Exception | None = None
         try:
-            await self.procesar(mensaje.routing_key or "", mensaje.body, mensaje.message_id)
+            await self.procesar(
+                routing_key, mensaje.body, mensaje.message_id, correlation_id=mensaje.correlation_id
+            )
         except Exception as fallo:  # noqa: BLE001 — la clasificación la hace `decidir`
             error = fallo
         decision = decidir(error, bool(mensaje.redelivered))
@@ -165,8 +175,18 @@ class ConsumidorEventos:
             )
             await mensaje.reject(requeue=False)
 
-    async def procesar(self, routing_key: str, cuerpo: bytes, message_id: str | None) -> bool:
-        """Aplica el evento una sola vez. Devuelve False si ya se había procesado."""
+    async def procesar(
+        self,
+        routing_key: str,
+        cuerpo: bytes,
+        message_id: str | None,
+        correlation_id: str | None = None,
+    ) -> bool:
+        """Aplica el evento una sola vez. Devuelve False si ya se había procesado.
+
+        H3: el `correlation_id` del mensaje (si falta o no es válido, el id efectivo del mensaje)
+        es el contexto mientras corren inbox, efecto y outbox: los eventos emitidos lo heredan.
+        """
         manejador = self._manejadores.get(routing_key)
         if manejador is None:
             raise MensajeInvalidoError(f"Sin manejador para {routing_key}")
@@ -176,9 +196,13 @@ class ConsumidorEventos:
             raise MensajeInvalidoError(f"JSON inválido: {error}") from error
         if not isinstance(payload, dict):
             raise MensajeInvalidoError("El payload debe ser un objeto JSON")
-        # Sin message_id (otro productor no lo envía) se usa el hash del contenido.
-        id_mensaje = message_id or hashlib.sha256(routing_key.encode() + cuerpo).hexdigest()
+        id_mensaje = _id_efectivo(routing_key, cuerpo, message_id)
+        with establecer(_correlacion(correlation_id, id_mensaje)):
+            return await self._aplicar(manejador, routing_key, payload, id_mensaje)
 
+    async def _aplicar(
+        self, manejador: Manejador, routing_key: str, payload: dict, id_mensaje: str
+    ) -> bool:
         try:
             async with self._session_factory() as session, session.begin():
                 if await session.get(EventoProcesadoORM, id_mensaje) is not None:
@@ -199,6 +223,15 @@ class ConsumidorEventos:
             return False
         logger.info("Procesado %s (%s)", routing_key, id_mensaje)
         return True
+
+
+def _id_efectivo(routing_key: str, cuerpo: bytes, message_id: str | None) -> str:
+    """Sin message_id (otro productor no lo envía) se usa el hash del contenido."""
+    return message_id or hashlib.sha256(routing_key.encode() + cuerpo).hexdigest()
+
+
+def _correlacion(correlation_id: str | None, id_mensaje: str) -> str:
+    return correlation_id if es_valido(correlation_id) else id_mensaje
 
 
 _RESTRICCION_INBOX = f"{EventoProcesadoORM.__tablename__}_pkey"

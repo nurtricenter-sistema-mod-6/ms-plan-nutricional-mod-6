@@ -26,6 +26,12 @@ _DATOS = Path(__file__).parent / "datos"
 # Volumen más antiguo conocido (initdb de e1ec77e) y volumen del último initdb antes de Alembic.
 _VOLUMEN_2026_10 = _DATOS / "esquema_volumen_2026_10.sql"
 _VOLUMEN_2026_12 = _DATOS / "esquema_volumen_2026_12.sql"
+# Revisiones posteriores al último initdb: el esquema esperado es el del initdb más estas columnas
+# (los volcados de `datos/` son volúmenes reales y no se editan).
+_COLUMNAS_POSTERIORES_AL_INITDB = {
+    ("outbox", "correlation_id", "character varying", "YES", None),  # 0005 (R-13, H3)
+}
+_VERSION_HEAD = "0005_outbox_correlation_id"
 
 
 def _upgrade_head(conexion: Connection, esquema: str) -> None:
@@ -98,6 +104,7 @@ async def test_upgrade_head_en_un_esquema_vacio_crea_las_tablas_que_usa_la_aplic
 
     # Assert
     assert ("outbox", "fallido_en") in columnas
+    assert ("outbox", "correlation_id") in columnas
     assert ("eventos_procesados", "message_id") in columnas
     assert ("asesoramientos_habilitados", "contrato_id") in columnas
     assert ("planes_nutricionales", "fecha_creacion") in columnas
@@ -115,7 +122,12 @@ def _forma(conexion: Connection, esquema: str) -> tuple:
     return _columnas(conexion, esquema), _indices(conexion, esquema)
 
 
-async def test_upgrade_head_en_una_base_vacia_deja_el_esquema_del_ultimo_initdb(conexion_revertible):
+def _forma_esperada(conexion: Connection, esquema_del_initdb: str) -> tuple:
+    columnas, indices = _forma(conexion, esquema_del_initdb)
+    return columnas | _COLUMNAS_POSTERIORES_AL_INITDB, indices
+
+
+async def test_upgrade_head_en_una_base_vacia_deja_el_esquema_del_ultimo_initdb_mas_las_revisiones_posteriores(conexion_revertible):
     # Arrange
     def _migrar(conexion: Connection) -> tuple:
         referencia = _esquema_desde_script(conexion, _VOLUMEN_2026_12)
@@ -124,16 +136,16 @@ async def test_upgrade_head_en_una_base_vacia_deja_el_esquema_del_ultimo_initdb(
         # Act
         _upgrade_head(conexion, vacio)
 
-        return _forma(conexion, referencia), _forma(conexion, vacio)
+        return _forma_esperada(conexion, referencia), _forma(conexion, vacio)
 
-    referencia, migrado = await conexion_revertible.run_sync(_migrar)
+    esperado, migrado = await conexion_revertible.run_sync(_migrar)
 
     # Assert
-    assert migrado == referencia
+    assert migrado == esperado
 
 
 @pytest.mark.parametrize("volumen", [_VOLUMEN_2026_10, _VOLUMEN_2026_12], ids=["octubre", "diciembre"])
-async def test_upgrade_head_sobre_un_volumen_anterior_a_alembic_deja_el_esquema_del_ultimo_initdb(
+async def test_upgrade_head_sobre_un_volumen_anterior_a_alembic_deja_el_esquema_del_ultimo_initdb_mas_las_revisiones_posteriores(
     conexion_revertible, volumen
 ):
     # Arrange
@@ -144,13 +156,13 @@ async def test_upgrade_head_sobre_un_volumen_anterior_a_alembic_deja_el_esquema_
         # Act
         _upgrade_head(conexion, anterior)
 
-        return _forma(conexion, referencia), _forma(conexion, anterior), _version(conexion, anterior)
+        return _forma_esperada(conexion, referencia), _forma(conexion, anterior), _version(conexion, anterior)
 
-    referencia, migrado, version = await conexion_revertible.run_sync(_migrar)
+    esperado, migrado, version = await conexion_revertible.run_sync(_migrar)
 
     # Assert
-    assert migrado == referencia
-    assert version == ["0004_outbox_fallido"]
+    assert migrado == esperado
+    assert version == [_VERSION_HEAD]
 
 
 async def test_upgrade_head_repetido_no_cambia_el_esquema_ni_la_version(conexion_revertible):

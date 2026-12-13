@@ -18,6 +18,7 @@ from plan_nutricional.domain.model import (
     TipoTiempoComida,
 )
 from plan_nutricional.domain.repositories import PlanNutricionalRepository
+from plan_nutricional.infrastructure.correlacion import actual, nuevo
 from plan_nutricional.infrastructure.messaging.eventos_integracion import a_mensaje
 from plan_nutricional.infrastructure.persistence.orm_models import (
     OutboxORM,
@@ -124,6 +125,8 @@ class PlanNutricionalRepositoryImpl(PlanNutricionalRepository):
         await self._persistir(plan)
         # Transactional Outbox: los eventos se insertan en la MISMA sesión que el agregado,
         # así se confirman (o se descartan) junto con él. El relay los publica después.
+        # H3: cada fila lleva el id de correlación del contexto (sin contexto, uno nuevo).
+        correlation_id = actual() or nuevo()
         for evento in plan.extraer_eventos():
             mensaje = a_mensaje(evento, plan)
             self._session.add(
@@ -132,6 +135,7 @@ class PlanNutricionalRepositoryImpl(PlanNutricionalRepository):
                     routing_key=mensaje.routing_key,
                     payload=mensaje.payload,
                     ocurrido_en=mensaje.ocurrido_en,
+                    correlation_id=correlation_id,
                 )
             )
         # D2: el flush ocurre dentro del caso de uso. Una restricción o un valor que la base

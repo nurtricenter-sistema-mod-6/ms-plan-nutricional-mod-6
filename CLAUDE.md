@@ -251,7 +251,14 @@ Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13
 **Descubrimiento y salud.** H1: registro en Consul con el nombre que usa el gateway y check HTTP a
 `/health`. H2: `/health` comprueba base y broker y responde 200 o 503 con
 `{"estado":"DISPONIBLE"|"NO_DISPONIBLE","componentes":[{"nombre":"baseDeDatos",...},{"nombre":"broker",...}]}`.
-H3 (DEBERÍA): propagar `X-Correlation-Id`.
+H3 (DEBERÍA): propagar `X-Correlation-Id` de punta a punta. Se acepta si cumple `^[A-Za-z0-9._-]{1,64}$`; si
+falta o no cumple se genera uno nuevo (nunca se rechaza la petición) y toda respuesta lo devuelve, también los
+errores. Cada fila de outbox guarda `correlation_id` (el del contexto; sin contexto, uno nuevo) y el relay lo
+publica como propiedad AMQP `correlation_id` (una fila anterior sin valor sale con su `message_id`). El
+consumidor toma el `correlation_id` del mensaje (si falta, su `message_id`) como contexto del manejador: los
+eventos que emite lo heredan. Un job que escribe en el outbox abre un id nuevo por ejecución (aquí no hay).
+Los logs de la petición y del mensaje lo incluyen. Código: `infrastructure/correlacion.py` y
+`presentation/api/correlacion.py`.
 
 **Clean Code y tests.**
 - K1: lenguaje ubicuo del caso (Paciente, Plan, Receta, Tiempo de comida…).

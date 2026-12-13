@@ -150,6 +150,8 @@ def _a_mensaje_amqp(fila: OutboxORM) -> aio_pika.Message:
         content_type="application/json",
         delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
         message_id=str(fila.id),  # el consumidor lo usa para la idempotencia
+        # H3: una fila anterior a R-13 (sin correlation_id) sale con su message_id.
+        correlation_id=fila.correlation_id or str(fila.id),
         type=fila.tipo,
         timestamp=fila.ocurrido_en,
     )

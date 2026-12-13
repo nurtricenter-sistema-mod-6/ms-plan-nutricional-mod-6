@@ -70,6 +70,7 @@ class _MensajeFalso:
     routing_key = "contrato.cancelado"
     body = b"{}"
     message_id = "m1"
+    correlation_id: str | None = None
 
     def __init__(self, redelivered: bool = False) -> None:
         self.redelivered = redelivered
@@ -88,7 +89,7 @@ class _MensajeFalso:
 async def _recibir(monkeypatch, efecto, redelivered: bool = False) -> str:
     consumidor = _consumidor()
 
-    async def _procesar(routing_key, cuerpo, message_id):
+    async def _procesar(routing_key, cuerpo, message_id, correlation_id=None):
         if efecto is not None:
             raise efecto
         return True
@@ -101,6 +102,26 @@ async def _recibir(monkeypatch, efecto, redelivered: bool = False) -> str:
     mensaje = _MensajeFalso(redelivered)
     await consumidor._al_recibir(mensaje)
     return mensaje.resultado
+
+
+async def test_al_recibir_pasa_el_correlation_id_del_mensaje_a_procesar(monkeypatch):
+    # Arrange
+    consumidor = _consumidor()
+    recibido = {}
+
+    async def _procesar(routing_key, cuerpo, message_id, correlation_id=None):
+        recibido["correlation_id"] = correlation_id
+        return True
+
+    monkeypatch.setattr(consumidor, "procesar", _procesar)
+    mensaje = _MensajeFalso()
+    mensaje.correlation_id = "pedido-42"
+
+    # Act
+    await consumidor._al_recibir(mensaje)
+
+    # Assert
+    assert recibido == {"correlation_id": "pedido-42"}
 
 
 async def test_mensaje_procesado_se_confirma_con_ack(monkeypatch):

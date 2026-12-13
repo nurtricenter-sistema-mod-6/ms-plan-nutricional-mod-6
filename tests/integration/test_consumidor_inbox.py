@@ -14,11 +14,22 @@ la base queda como estaba. Los ids son únicos (uuid4): no se asume una base vac
 """
 
 import json
+from datetime import date
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from plan_nutricional.domain.model import (
+    DuracionPlan,
+    NecesidadNutricional,
+    PlanNutricional,
+    RecomendacionNutricional,
+)
+from plan_nutricional.infrastructure.correlacion import actual
 
 from plan_nutricional.infrastructure.messaging.consumidor import (
     ConsumidorEventos,
@@ -30,6 +41,10 @@ from plan_nutricional.infrastructure.messaging.manejadores import servicio_contr
 from plan_nutricional.infrastructure.persistence.orm_models import (
     AsesoramientoHabilitadoORM,
     EventoProcesadoORM,
+    OutboxORM,
+)
+from plan_nutricional.infrastructure.persistence.plan_repository_impl import (
+    PlanNutricionalRepositoryImpl,
 )
 
 pytestmark = pytest.mark.integration
@@ -206,3 +221,67 @@ async def test_servicio_contratado_valido_guarda_asesoramiento_e_inbox_juntos(fa
     assert asesoramiento.paciente_id == UUID(str(paciente_id))
     assert asesoramiento.activo is True
     assert await _fila(fabrica_sesion, EventoProcesadoORM, message_id) is not None
+
+
+# ---------------------------------------------------------------------------
+# H3 (R-13) — el correlation_id del mensaje es el contexto del manejador
+# ---------------------------------------------------------------------------
+
+def _plan_de_prueba() -> PlanNutricional:
+    return PlanNutricional.crear(
+        paciente_id=uuid4(),
+        fecha_inicio=date(2026, 1, 1),
+        duracion=DuracionPlan(dias=15),
+        necesidad=NecesidadNutricional(
+            calorias=Decimal("2000"),
+            proteinas=Decimal("100"),
+            grasas=Decimal("70"),
+            carbohidratos=Decimal("250"),
+        ),
+        recomendacion=RecomendacionNutricional(texto="Dieta hipocalórica"),
+    )
+
+
+async def test_procesar_con_correlation_id_la_fila_de_outbox_que_escribe_el_manejador_lo_hereda(
+    fabrica_sesion,
+):
+    # Arrange — un manejador que emite un evento a través del repositorio real
+    plan = _plan_de_prueba()
+
+    async def _emite_un_evento(session, payload):
+        await PlanNutricionalRepositoryImpl(session).guardar(plan)
+
+    consumidor = _consumidor(fabrica_sesion, {ROUTING_KEY: _emite_un_evento})
+
+    # Act
+    await consumidor.procesar(ROUTING_KEY, b"{}", f"it-{uuid4()}", correlation_id="pedido-consumido")
+
+    # Assert
+    async with fabrica_sesion() as session:
+        fila = (
+            await session.execute(
+                select(OutboxORM).where(OutboxORM.payload["plan_id"].astext == str(plan.id))
+            )
+        ).scalar_one()
+    assert fila.correlation_id == "pedido-consumido"
+
+
+@pytest.mark.parametrize("correlation_id", [None, "no vale"], ids=["ausente", "invalido"])
+async def test_procesar_sin_correlation_id_valido_usa_el_message_id_como_contexto(
+    fabrica_sesion, correlation_id
+):
+    # Arrange
+    message_id = f"it-{uuid4()}"
+    visto = {}
+
+    async def _anota_el_contexto(session, payload):
+        visto["contexto"] = actual()
+
+    consumidor = _consumidor(fabrica_sesion, {ROUTING_KEY: _anota_el_contexto})
+
+    # Act
+    await consumidor.procesar(ROUTING_KEY, b"{}", message_id, correlation_id=correlation_id)
+
+    # Assert
+    assert visto == {"contexto": message_id}
+    assert actual() is None

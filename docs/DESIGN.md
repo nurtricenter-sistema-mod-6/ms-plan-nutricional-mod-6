@@ -227,6 +227,7 @@ Los contratos de los eventos los fija el catálogo de eventos de integración de
 - **Estilo de serialización:** snake_case (estilo del productor Python, M7). Las cantidades y la necesidad viajan como texto con dos decimales (`"2000.00"`). `ocurrido_en` se fija en UTC (`datetime.now(timezone.utc)`).
 - **Sobre:** el payload viaja directo, sin sobre. Una routing key sin traductor lanza `ValueError`.
 - **message_id:** el `id` de la fila de `outbox` (M4).
+- **correlation_id (H3, R-13):** propiedad AMQP con el `outbox.correlation_id` de la fila; una fila anterior a R-13 (columna en NULL) sale con su `message_id`.
 
 ### 9.2 Eventos consumidos
 
@@ -383,6 +384,8 @@ sequenceDiagram
     end
 ```
 
+H3 (R-13): toda la entrega (inbox, efecto, outbox y logs, también el de la DLQ) corre con el `correlation_id` del mensaje como contexto; si falta o no cumple `^[A-Za-z0-9._-]{1,64}$`, con el `message_id` efectivo (o el hash del contenido). Una fila de outbox que escriba un manejador lo hereda.
+
 ## 13. Catálogo de errores
 
 Todo error responde `{ "codigo": "...", "mensaje": "..." }`. Los códigos genéricos (`SOLICITUD_INVALIDA`, `VALOR_INVALIDO`, `DATO_FUERA_DE_RANGO`, `ID_INVALIDO`, 401, 403, 413, 415, 404 `RECURSO_NO_ENCONTRADO`, 405, `CONFLICTO_DE_DATOS`, 503, 500) son los del catálogo común D2.1 (resumen en `CLAUDE.md`) y salen de `presentation/api/errores_genericos.py`. No se usa 422.
@@ -445,7 +448,7 @@ PostgreSQL 15 (`postgresql+asyncpg`), base `db_plan_nutricional`. Modelos en `in
 | `recetas` | Receta del plan (copia) | FK a tiempo; `UNIQUE (tiempo_comida_id, nombre)` |
 | `catalogo_recetas` | Receta de catálogo (porción aplanada) | `UNIQUE (nombre)` |
 | `plantillas_planes`, `plantilla_dias`, `plantilla_tiempos_comida`, `plantilla_recetas` | Plantilla y su estructura | `UNIQUE` de nombre; `UNIQUE (plantilla_id, numero_dia)`; `plantilla_recetas` referencia `catalogo_recetas` por FK |
-| `outbox` | Eventos pendientes (M4) | PK `id`; payload `JSONB`; `publicado_en`, `intentos`, `ultimo_error`, `fallido_en`; índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL AND fallido_en IS NULL` |
+| `outbox` | Eventos pendientes (M4) | PK `id`; payload `JSONB`; `publicado_en`, `intentos`, `ultimo_error`, `fallido_en`, `correlation_id` (`VARCHAR(64)`, nullable; H3); índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL AND fallido_en IS NULL` |
 | `eventos_procesados` | Inbox (M5) | PK `message_id` (`eventos_procesados_pkey`), `routing_key`, `procesado_en` |
 | `asesoramientos_habilitados` | Réplica de contratos de asesoramiento | PK `contrato_id`; índice por `paciente_id` |
 
@@ -471,10 +474,11 @@ Las revisiones (`migrations/versions/`) ejecutan SQL escrito a mano y congelado 
 | `0002_mensajeria` | Crea `outbox` (con su índice parcial), `eventos_procesados` y `asesoramientos_habilitados` |
 | `0003_auditoria` | Añade `fecha_creacion` y `fecha_modificacion` a las tres raíces, las rellena desde `created_at`/`updated_at` y las deja `NOT NULL` |
 | `0004_outbox_fallido` | Añade `outbox.fallido_en` y rehace `ix_outbox_pendientes` para excluir las filas apartadas por el tope de intentos |
+| `0005_outbox_correlation_id` | Añade `outbox.correlation_id VARCHAR(64)` nullable (H3, R-13); las filas anteriores quedan en NULL |
 
 La base es el esquema más antiguo, y no el actual, para que la misma cadena sirva con una base vacía y con un volumen creado antes de Alembic (sin `alembic_version`): sobre un volumen así, `upgrade head` aplica todo, solo agrega lo que falta y lo deja marcado. Las revisiones ejecutan el script con la conexión de asyncpg sin preparar (varias sentencias en una llamada), dentro de la transacción de Alembic.
 
-`tests/integration/test_migraciones.py` lo prueba sin crear bases: migra esquemas temporales dentro de una transacción que se revierte y compara el resultado con el esquema del último `initdb` (`tests/integration/datos/esquema_volumen_2026_12.sql`) desde una base vacía, desde un volumen de octubre y desde uno de diciembre; además, `upgrade head` repetido no cambia nada.
+`tests/integration/test_migraciones.py` lo prueba sin crear bases: migra esquemas temporales dentro de una transacción que se revierte y compara el resultado con el esquema del último `initdb` (`tests/integration/datos/esquema_volumen_2026_12.sql`) más las columnas de las revisiones posteriores (`_COLUMNAS_POSTERIORES_AL_INITDB`: `outbox.correlation_id`) desde una base vacía, desde un volumen de octubre y desde uno de diciembre; además, `upgrade head` repetido no cambia nada.
 
 ## 15. Plan de pruebas
 
@@ -485,7 +489,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 | Contrato | `tests/contract/` | `uv run pytest -m contract -v` (Pact) |
 
 - **Unitarias:** AAA, nombres en español, dobles con `AsyncMock(spec=<PuertoABC>)`, fechas fijas. Cubren dominio, casos de uso, traductores de eventos, consumidor (`decidir`, inbox), relay, auditoría, Consul, límites, seguridad y tabla excepción→HTTP.
-- **Integración:** cero mocks; aislamiento por transacción reversible (`create_savepoint`); `test_convenciones_del_entorno.py` es un guardián estático de esas reglas. Cubre flujos de la API, errores y seguridad, auditoría, respuestas, el consumidor con inbox y el outbox (`test_outbox_planes.py`: `POST /planes` deja el plan y una fila `plan_nutricional.creado` pendiente; un rechazo por regla o por la base no deja fila). La fixture `fabrica_sesion` del conftest comparte la transacción del `cliente` para leer la base. El relay se prueba contra PostgreSQL con un exchange falso, el único doble de la carpeta (`tests/integration/test_outbox_relay.py`: tope de intentos, broker caído y fallo único), porque la suite no tiene broker propio; la concurrencia entre réplicas (`SKIP LOCKED`) necesita dos conexiones y la prueban los relays .NET con el mismo patrón. La unitaria `test_outbox_relay.py` cubre el mensaje AMQP y el ciclo de vida de la tarea.
+- **Integración:** cero mocks; aislamiento por transacción reversible (`create_savepoint`); `test_convenciones_del_entorno.py` es un guardián estático de esas reglas. Cubre flujos de la API, errores y seguridad, auditoría, respuestas, el consumidor con inbox y el outbox (`test_outbox_planes.py`: `POST /planes` deja el plan y una fila `plan_nutricional.creado` pendiente; un rechazo por regla o por la base no deja fila). La fixture `fabrica_sesion` del conftest comparte la transacción del `cliente` para leer la base. El relay se prueba contra PostgreSQL con un exchange falso, el único doble de la carpeta (`tests/integration/test_outbox_relay.py`: tope de intentos, broker caído y fallo único), porque la suite no tiene broker propio; la concurrencia entre réplicas (`SKIP LOCKED`) necesita dos conexiones y la prueban los relays .NET con el mismo patrón. La unitaria `test_outbox_relay.py` cubre el mensaje AMQP y el ciclo de vida de la tarea. H3 (R-13): `tests/integration/test_correlacion_api.py` (eco, generado, inválido reemplazado, 401/404/415/500 con la cabecera, fila de outbox con el id de la petición y con uno nuevo sin contexto), `test_consumidor_inbox.py` (el manejador hereda el `correlation_id` del mensaje o el `message_id`) y `test_outbox_relay.py` (la propiedad AMQP); unitarias en `tests/unit/infrastructure/test_correlacion.py` y `tests/unit/presentation/test_correlacion_middleware.py`.
 - **Contrato:** el pact `pacts/app-paciente-ms-plan-nutricional.json` (consumidor `app-paciente`, interacciones de `GET /planes/...`) lo genera `consumer/test_app_paciente_consume_planes.py` y lo verifica `provider/test_verificar_planes_provider.py` contra la app real sobre PostgreSQL. `test_convenciones_contrato.py` vigila las convenciones.
 - **Cobertura (K4):** medición oficial = capa unitaria, `fail_under = 80` (`pyproject.toml`). Prohibido `# pragma: no cover` y bajar `fail_under`. Medir una subcarpeta suelta con `--cov` falla aunque sus pruebas pasen.
 - No hay linter ni formateador configurados.
@@ -503,6 +507,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 | Outbox transaccional (M4) | `plan_repository_impl.py`, `outbox_relay.py` | `test_outbox_relay.py`, `test_mapeo_orm.py`; `tests/integration/test_outbox_planes.py`, `tests/integration/test_outbox_relay.py` |
 | Inbox en una transacción (M5, M6) | `consumidor.py`, `manejadores.py` | `test_consumidor.py`, `test_manejadores.py`, `tests/integration/test_consumidor_inbox.py` |
 | DLX y DLQ, reintento una vez (M2, M3) | `consumidor.py` (`decidir`, `_declarar_topologia`) | `tests/unit/infrastructure/test_consumidor.py` |
+| `X-Correlation-Id` de punta a punta (H3, R-13) | `infrastructure/correlacion.py`, `presentation/api/correlacion.py`, `exception_handlers.py` (500), `plan_repository_impl.py`, `outbox_relay.py`, `consumidor.py` | `test_correlacion.py`, `test_correlacion_middleware.py`, `test_outbox_relay.py`, `test_consumidor.py`; `tests/integration/test_correlacion_api.py`, `test_consumidor_inbox.py`, `test_outbox_relay.py`, `test_migraciones.py` |
 | Auth por defecto, roles y pertenencia (S2, S3, S4, S8) | `security.py`, `main.py` | `tests/unit/presentation/test_security.py`, `tests/integration/test_errores_y_seguridad.py` |
 | Catálogo de errores y status (D2, D2.1, A5) | `exception_handlers.py`, `errores_genericos.py` | `test_exception_handlers.py`, `test_errores_y_seguridad.py` |
 | 413 y 415 (D2.1) | `limites.py` | `tests/unit/presentation/test_limites.py` |
@@ -519,7 +524,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 | Variable | Valor por defecto | Uso |
 |---|---|---|
 | `DATABASE_URL` | `postgresql+asyncpg://postgres:password@localhost:5434/db_plan_nutricional` | Base de datos |
-| `APP_ENV`, `LOG_LEVEL` | `development`, `INFO` | Entorno y log |
+| `APP_ENV`, `LOG_LEVEL` | `development`, `INFO` | Entorno y log (formato `%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s`; `-` fuera de una petición o mensaje, H3) |
 | `MAX_TAMANO_SOLICITUD_BYTES` | `1048576` | Límite de cuerpo (413) |
 | `AUTH_HABILITADA` | `true` | S2; `false` solo en desarrollo |
 | `JWT_SECRET`, `JWT_ALGORITHM`, `JWT_ISSUER`, `JWT_AUDIENCE` | `nurtricenter-secreto-compartido-2026`, `HS256`, `nurtricenter-gateway`, `nurtricenter-api` | S6; exige `sub`, `exp`, `iss` y `aud` |
@@ -561,12 +566,12 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **Sin HTTP síncrono entre servicios (A4)**: no hay puerto ni adaptador hacia ms-pacientes | Los datos de otros servicios llegan por eventos |
 | **Alembic con SQL escrito a mano** (`migrations/sql/`), no autogenerado | El esquema ya existía en SQL; la cadena parte del esquema más antiguo para migrar también volúmenes anteriores (§14.4) |
 | **Sin contenedor de DI**; routers anotan el puerto ABC | Test unitario vigila la inversión de dependencias |
+| `/docs`, `/redoc` y `/openapi.json` solo con `APP_ENV=development` (R-10, `presentation/api/documentacion.py`) | Son anónimos: en Docker (`APP_ENV=docker`) el puerto directo no expone el contrato sin token; `app.openapi()` sigue disponible para los tests |
 
 ## 19. Desviaciones conocidas
 
 | Desviación | Estado |
 |---|---|
-| `/docs`, `/redoc` y `/openapi.json` solo con `APP_ENV=development` (R-10, `presentation/api/documentacion.py`) | Son anónimos: en Docker (`APP_ENV=docker`) el puerto directo no expone el contrato sin token; `app.openapi()` sigue disponible para los tests |
 | **Sin control de concurrencia optimista** (§14.3): la regla común contempla `CONFLICTO_DE_CONCURRENCIA`, pero aquí no se implementa | Conocida |
 | **`plantilla_origen_id` siempre `null`** en `plan_nutricional.creado`, incluso para un plan creado desde plantilla | Conocida; el catálogo lo lista como campo del evento |
 | **Réplica `asesoramientos_habilitados` sin lector** | Conocida; es una dependencia viva por el consumidor, pero sin uso de lectura |
@@ -590,6 +595,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **DLX / DLQ (M2)** | `nurtricenter.events.dlx` (direct, durable) y la cola `ms-plan-nutricional.eventos.dlq`, enlazada con routing key `ms-plan-nutricional.eventos`. La cola principal declara `x-dead-letter-exchange` y `x-dead-letter-routing-key` |
 | **Reintentos (M3)** | `decidir`: contrato incumplido (`MensajeInvalidoError`: sin manejador, JSON inválido, payload que no es objeto, `KeyError`/`TypeError`/`ValueError` del manejador, incluido un id en ceros o un `fechaInicio` ausente, §9.2) y regla de negocio (`PlanNutricionalDomainError`) → directo a la DLQ; cualquier otro fallo es transitorio: una espera de 1 s y `nack(requeue=True)` en la primera entrega, y a la DLQ si ya venía `redelivered` |
 | **Outbox (M4)** | Cada `guardar()` del repositorio de planes inserta en `outbox` los eventos del agregado en la misma sesión. `OutboxRelay` (tarea en segundo plano) lee pendientes en lotes de 50 con `FOR UPDATE SKIP LOCKED`, publica con confirmación del broker (`DeliveryMode.PERSISTENT`, `message_id` = id de la fila) y marca `publicado_en`. Si el broker no responde al abrir el exchange, corta la vuelta sin contar intentos. Si falla la publicación de una fila con el broker disponible, sube `intentos`, guarda `ultimo_error` y corta el lote para conservar el orden; al llegar a `TOPE_INTENTOS` (10) marca `fallido_en`, lo registra como error, reabre el exchange y sigue con la siguiente fila |
+| **Correlación (H3, R-13)** | `CorrelacionDeSolicitud` (middleware ASGI, el más externo de los propios) toma `X-Correlation-Id` si cumple `^[A-Za-z0-9._-]{1,64}$` o genera `uuid4().hex` (nunca rechaza), lo fija en un `ContextVar` (`infrastructure/correlacion.py`) y lo devuelve en toda respuesta, también 401/403/404/413/415; el 500 lo responde `ServerErrorMiddleware`, por fuera, y su manejador lo lee de `scope["state"]`. Cada fila de `outbox` guarda el id del contexto (sin contexto, uno nuevo); el relay lo publica como propiedad AMQP `correlation_id` (fila anterior: su `message_id`); el consumidor usa el `correlation_id` del mensaje (o su `message_id`) como contexto del manejador. `FiltroDeCorrelacion` lo pone en cada línea de log. No hay jobs programados que escriban en el outbox |
 | **Inbox (M5, M6)** | `eventos_procesados` con PK `message_id`; el efecto y el registro en el inbox van en una sola transacción. Sin `message_id` se usa el hash SHA-256 del contenido. Un choque con la PK del inbox (otra réplica) se trata como «ya procesado»; cualquier otra violación de integridad se propaga como fallo transitorio |
 | **Arranque** | `lifespan` arranca relay y consumidor **solo si `RABBITMQ_URL`** tiene valor, y registra en Consul solo si `CONSUL_URL` tiene valor; el consumidor reintenta la conexión cada 5 s mientras el broker no esté disponible (`connect_robust`) |
 | **JWT (S2, S6)** | HS256 con `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` comunes; exige `sub`, `exp`, `iss` y `aud` |

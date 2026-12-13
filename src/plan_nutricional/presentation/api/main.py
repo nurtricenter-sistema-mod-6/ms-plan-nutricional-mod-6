@@ -4,12 +4,15 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from plan_nutricional.infrastructure.config import settings
+from plan_nutricional.infrastructure.correlacion import configurar_logging
+from plan_nutricional.presentation.api.correlacion import CorrelacionDeSolicitud
 from plan_nutricional.presentation.api.documentacion import opciones_de_documentacion
 from plan_nutricional.presentation.api.exception_handlers import register_exception_handlers
 from plan_nutricional.presentation.api.limites import LimitesDeSolicitud
 from plan_nutricional.presentation.api.security import proteger
 
-logging.basicConfig(level=settings.log_level)
+# H3: cada línea de log lleva `[<correlation_id>]` (o `[-]` fuera de una petición o mensaje).
+configurar_logging(settings.log_level)
 logger = logging.getLogger(__name__)
 
 
@@ -71,6 +74,9 @@ app = FastAPI(
 register_exception_handlers(app)
 # 413 y 415 antes de llegar al endpoint (D2.1).
 app.add_middleware(LimitesDeSolicitud, max_bytes=settings.max_tamano_solicitud_bytes)
+# H3: registrado el último, es el más externo de los middlewares propios; el 413/415 de
+# LimitesDeSolicitud también lleva X-Correlation-Id.
+app.add_middleware(CorrelacionDeSolicitud)
 
 # ── Routers ────────────────────────────────────────────────────────────────────
 

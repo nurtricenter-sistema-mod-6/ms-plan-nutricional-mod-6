@@ -37,12 +37,14 @@ class _ExchangeFalso:
     def __init__(self, falla_siempre: set[UUID] | None = None) -> None:
         self.falla_siempre = falla_siempre or set()
         self.publicados: list[UUID] = []
+        self.correlaciones: dict[UUID, str | None] = {}
 
     async def publish(self, mensaje, routing_key: str) -> None:
         id_fila = UUID(mensaje.message_id)
         if id_fila in self.falla_siempre:
             raise RuntimeError("nack simulado")
         self.publicados.append(id_fila)
+        self.correlaciones[id_fila] = mensaje.correlation_id
 
 
 class _RelaySinBroker(OutboxRelay):
@@ -132,3 +134,33 @@ async def test_falla_una_vez_incrementa_intentos_y_guarda_el_error_sin_publicar_
     assert fila.fallido_en is None
     assert (await _leer(fabrica_sesion, siguiente)).publicado_en is None
     assert exchange.publicados == []
+
+
+async def test_el_relay_publica_el_correlation_id_guardado_en_la_fila(fabrica_sesion):
+    # Arrange
+    primera, _ = await _sembrar_dos_filas(fabrica_sesion)
+    async with fabrica_sesion() as session, session.begin():
+        await session.execute(
+            update(OutboxORM).where(OutboxORM.id == primera).values(correlation_id="pedido-relay")
+        )
+    exchange = _ExchangeFalso()
+    relay = _RelaySinBroker(fabrica_sesion, exchange)
+
+    # Act
+    await relay.publicar_pendientes()
+
+    # Assert
+    assert exchange.correlaciones[primera] == "pedido-relay"
+
+
+async def test_el_relay_publica_una_fila_sin_correlation_id_con_el_id_de_la_fila(fabrica_sesion):
+    # Arrange — `_sembrar_dos_filas` deja correlation_id en NULL, como una fila anterior a R-13
+    _, siguiente = await _sembrar_dos_filas(fabrica_sesion)
+    exchange = _ExchangeFalso()
+    relay = _RelaySinBroker(fabrica_sesion, exchange)
+
+    # Act
+    await relay.publicar_pendientes()
+
+    # Assert
+    assert exchange.correlaciones[siguiente] == str(siguiente)

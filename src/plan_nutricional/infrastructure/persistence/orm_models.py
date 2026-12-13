@@ -249,6 +249,8 @@ class OutboxORM(Base):
     ultimo_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     # El relay la fija al llegar al tope de intentos: la fila se aparta y deja de bloquear la cola.
     fallido_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # H3 (R-13): id de correlación del contexto que escribió la fila; NULL en filas anteriores.
+    correlation_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class EventoProcesadoORM(Base):

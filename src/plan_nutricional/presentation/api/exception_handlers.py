@@ -17,6 +17,7 @@ que no figura ahí es 400. Se registra un manejador por cada excepción declarad
 `domain.exceptions` (un test exige que ninguna quede sin manejador).
 """
 import logging
+from contextlib import nullcontext
 
 import asyncpg
 from fastapi import FastAPI, HTTPException, Request
@@ -29,6 +30,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from plan_nutricional.domain import exceptions as excepciones_de_dominio
 from plan_nutricional.domain.exceptions import PlanNutricionalDomainError
+from plan_nutricional.infrastructure.correlacion import CABECERA, actual, establecer
 from plan_nutricional.presentation.api import errores_genericos as genericos
 from plan_nutricional.presentation.api.errores_genericos import ErrorGenerico
 
@@ -229,8 +231,13 @@ async def manejar_conexion_caida(request: Request, exc: Exception) -> JSONRespon
 
 
 async def manejar_error_inesperado(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Error no controlado en %s %s", request.method, request.url.path, exc_info=exc)
-    return respuesta_generica(genericos.ERROR_INTERNO)
+    # H3: como residual lo invoca ServerErrorMiddleware, por fuera del middleware de correlación
+    # (el contexto ya se restauró); el id se recupera del estado de la solicitud.
+    correlation_id = actual() or request.scope.get("state", {}).get("correlation_id")
+    with establecer(correlation_id) if correlation_id else nullcontext():
+        logger.exception("Error no controlado en %s %s", request.method, request.url.path, exc_info=exc)
+    headers = {CABECERA: correlation_id} if correlation_id else None
+    return respuesta_generica(genericos.ERROR_INTERNO, headers=headers)
 
 
 def register_exception_handlers(app: FastAPI) -> None:

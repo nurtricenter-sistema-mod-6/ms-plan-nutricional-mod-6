@@ -655,6 +655,7 @@ push y PR a `master`:
 | API REST (FastAPI, endpoints, schemas) | Completo — `/planes`, `/catalogo-recetas`, `/plantillas` |
 | Persistencia | PostgreSQL 15 vía SQLAlchemy async (activo) |
 | Mensajería | Outbox + relay, consumidor con inbox, DLX `nurtricenter.events.dlx` y cola `.dlq` (M2/M3) |
+| Correlación (H3) | `X-Correlation-Id` validado o generado en cada petición y devuelto en toda respuesta; `outbox.correlation_id` publicado como propiedad AMQP `correlation_id`; el consumidor lo hereda del mensaje; los logs lo muestran entre corchetes |
 | Datos de pacientes | Sin puerto hacia ms-pacientes (A4) |
 | Base de datos | Alembic (`migrations/`, SQL en `migrations/sql/`) · lo aplica `plan_nutricional_migrate` en Docker |
 
