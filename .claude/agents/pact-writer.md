@@ -71,7 +71,7 @@ que quieres comprobar es un 409 por día duplicado, eso es integración, no cont
 4. **Provider** (solo si el provider somos nosotros): añade el handler del nuevo
    estado en `HANDLERS` y, si es un pact nuevo, agrégalo a `CONTRATOS_VERIFICADOS`.
 5. Asegura que PostgreSQL está levantado:
-   `docker compose -f ms-plan-nutricional-docker-compose.yml up -d`
+   `docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db`
 6. Anota el conteo, verifica y vuelve a contar:
    ```powershell
    docker exec plan_nutricional_db psql -U postgres -d db_plan_nutricional -t -c "SELECT count(*) FROM planes_nutricionales;"

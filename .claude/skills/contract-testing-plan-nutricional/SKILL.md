@@ -140,7 +140,7 @@ Para verificar un pact nuevo en el que nosotros somos provider, añádelo a
 ## 6. Comandos
 
 ```powershell
-docker compose -f ms-plan-nutricional-docker-compose.yml up -d
+docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db
 uv run pytest tests/contract/consumer -v                      # genera pacts/
 uv run pytest tests/contract/provider -v                      # verifica (requiere PostgreSQL)
 uv run pytest tests/contract/test_convenciones_contrato.py -v # guardián, sin Docker

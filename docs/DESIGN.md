@@ -66,7 +66,7 @@ No hay llamadas HTTP síncronas a otros servicios en tiempo de ejecución (A4). 
 | Recomendación | Texto del nutricionista que guía el plan |
 | Receta de catálogo (`RecetaCatalogo`) | Receta reutilizable e independiente de cualquier plan; puede estar activa o inactiva |
 | Plantilla (`PlantillaPlan`) | Estructura reutilizable de días, tiempos y referencias a recetas del catálogo; sin ciclo de vida |
-| Asesoramiento habilitado | Réplica local de un contrato de tipo ASESORAMIENTO (no bloquea la creación de planes) |
+| Asesoramiento habilitado | Réplica local de un contrato de tipo ASESORAMIENTO; sin uno activo no se crea un plan (I-P8) |
 
 ## 4. Historias de usuario / casos de uso
 
@@ -98,8 +98,8 @@ Cada caso de uso es una clase en `src/plan_nutricional/application/use_cases/` (
 
 | Manejador | Resultado |
 |---|---|
-| `servicio_contratado` (`servicio.contratado`) | Si `tipoServicio = ASESORAMIENTO`, crea o actualiza la fila de `asesoramientos_habilitados` y la deja `activo` |
-| `contrato_cancelado` (`contrato.cancelado`) | Marca `activo = false` la fila de ese contrato, si existe |
+| `servicio_contratado` (`servicio.contratado`) | Si `tipoServicio = ASESORAMIENTO`, crea la fila de `asesoramientos_habilitados` con `activo = true` o actualiza una activa; una fila inactiva (contrato cancelado) no se reactiva |
+| `contrato_cancelado` (`contrato.cancelado`) | Marca `activo = false` la fila de ese contrato; si aún no existe y es un ASESORAMIENTO, crea la fila ya inactiva (marca de cancelación terminal, §9.2) |
 
 ## 5. Modelo de dominio
 
@@ -171,7 +171,7 @@ La factoría `PlanNutricional.crear()` valida; el constructor `__init__` (rehidr
 | I-T1 | Receta sin nombre repetido en el mismo tiempo de comida, ignorando mayúsculas (`RECETA_DUPLICADA`, 409) | — | `TiempoComida.agregar_receta` |
 | I-R1 | Receta con nombre no vacío; porción con cantidad > 0 y unidad no vacía | — | `Receta.crear`, `Porcion` |
 | I-C1 | Receta de catálogo con nombre no vacío y nombre único (`RECETA_CATALOGO_DUPLICADA`, 409; también `UNIQUE` en la base) | — | `RecetaCatalogo`, `RecetaCatalogoRepositoryImpl`, tabla `catalogo_recetas` |
-| I-C2 | Una receta de catálogo inactiva no se puede agregar a un plan (`RECETA_CATALOGO_INACTIVA`, 409) | — | `AgregarRecetaDesdeCatalogoUseCase` y `CrearPlanDesdePlantillaUseCase`. Vive en Application porque cruza dos agregados: `PlanNutricional` no conoce `RecetaCatalogo` |
+| I-C2 | Una receta de catálogo inactiva no se puede agregar a un plan ni a una plantilla (`RECETA_CATALOGO_INACTIVA`, 409) | — | `AgregarRecetaDesdeCatalogoUseCase`, `CrearPlanDesdePlantillaUseCase` y `AgregarPlantillaRecetaUseCase`. Vive en Application porque cruza dos agregados: `PlanNutricional` no conoce `RecetaCatalogo` |
 | I-PL1 | Plantilla con nombre no vacío y único (`PLANTILLA_DUPLICADA`, 409) | — | `PlantillaPlan.crear`, repositorio y `UNIQUE` en `plantillas_planes` |
 | I-PL2 | Día de plantilla dentro de `1..N` y no repetido (`PLANTILLA_DIA_FUERA_DE_DURACION`, `PLANTILLA_DIA_DUPLICADO`) | — | `PlantillaPlan.agregar_dia` |
 | I-PL3 | Tiempo de comida no repetido por día de plantilla (`PLANTILLA_TIEMPO_COMIDA_DUPLICADO`) | — | `PlantillaDia.agregar_tiempo_comida` |
@@ -235,7 +235,7 @@ Los contratos de los eventos los fija el catálogo de eventos de integración de
 | Routing key | Manejador | Efecto | Idempotencia |
 |---|---|---|---|
 | `servicio.contratado` | `manejadores.servicio_contratado` | Si `tipoServicio == "ASESORAMIENTO"`: upsert en `asesoramientos_habilitados` con `activo = true`. Otros tipos: ignora. Exige `contratoId`, `pacienteId` y `fechaInicio` | Inbox (`eventos_procesados`) + el upsert es repetible |
-| `contrato.cancelado` | `manejadores.contrato_cancelado` | `activo = false` en el contrato. Si llega antes que su `servicio.contratado` (M3 reencola un fallo transitorio) y es de un ASESORAMIENTO, deja la fila con `activo = false`: la cancelación es terminal y un `servicio.contratado` posterior no la reactiva. Exige `contratoId`, y `pacienteId` si es un ASESORAMIENTO | Inbox + repetible |
+| `contrato.cancelado` | `manejadores.contrato_cancelado` | `activo = false` en el contrato. Si llega antes que su `servicio.contratado` (M3 reencola un fallo transitorio) y es de un ASESORAMIENTO, deja la fila con `activo = false`: la cancelación es terminal y un `servicio.contratado` posterior no la reactiva. Sin `tipoServicio` solo desactiva una fila existente. Exige `contratoId`, y `pacienteId` si es un ASESORAMIENTO (la marca lo necesita) | Inbox + repetible |
 
 - Los consumidores toleran camelCase y snake_case (M7): helper `campo(payload, "contratoId", "contrato_id")`.
 - **Validación del contrato (D6, M3).** Antes de tocar la sesión, el manejador lee los ids con `uuid_requerido(payload, "contratoId", "contrato_id")` (`consumidor.py`): un id ausente, mal formado o en ceros (`00000000-…`) lanza `ValueError`. En `servicio.contratado`, `fechaInicio` es obligatoria (catálogo §5) y una ausente, vacía o que no es fecha también lanza `ValueError`. `procesar` convierte ese `ValueError` en `MensajeInvalidoError` y el mensaje va **directo a la DLQ**, sin réplica ni fila de inbox. Tests: `tests/unit/infrastructure/test_manejadores.py` y `tests/integration/test_consumidor_inbox.py`.
@@ -244,7 +244,7 @@ Los contratos de los eventos los fija el catálogo de eventos de integración de
 
 ### 9.3 Réplicas y read models
 
-`asesoramientos_habilitados` (contrato_id, paciente_id, fecha_inicio, activo) es la única réplica. La lee `AsesoramientoRepositoryImpl.tiene_asesoramiento_habilitado` (un `EXISTS` por `paciente_id` y `activo`) para I-P8; el plan no consulta otros datos de otros contextos.
+`asesoramientos_habilitados` (contrato_id, paciente_id, fecha_inicio, activo) es la única réplica. La escriben los manejadores de §9.2 (sobre la sesión, sin puerto) y la lee el puerto `AsesoramientoRepository` (`domain/repositories/asesoramiento_repository.py`), implementado por `AsesoramientoRepositoryImpl.tiene_asesoramiento_habilitado` (un `EXISTS` por `paciente_id` y `activo`) para I-P8; el plan no consulta otros datos de otros contextos.
 
 ### 9.4 No hay puerto hacia ms-pacientes
 
@@ -258,7 +258,7 @@ CQRS ligero: comandos y consultas son `dataclass(frozen=True)`; ambos se ejecuta
 |---|---|---|
 | Comandos | `application/commands/commands.py` (20 clases `*Command`, p. ej. `CrearPlanCommand`) | Un caso de uso por comando; carga el agregado por el puerto, llama a un método del dominio y guarda |
 | Consultas | `application/queries/queries.py` (7 `*Query`) | Manejadores en `use_cases/queries.py`, `catalogo_queries.py` y `plantilla_queries.py`; usan el puerto del repositorio (ABC), nunca el ORM (A2) |
-| Puertos | `domain/repositories/` (`PlanNutricionalRepository`, `RecetaCatalogoRepository`, `PlantillaPlanRepository`) | Implementados en `infrastructure/persistence/` |
+| Puertos | `domain/repositories/` (`PlanNutricionalRepository`, `RecetaCatalogoRepository`, `PlantillaPlanRepository`, `AsesoramientoRepository`) | Implementados en `infrastructure/persistence/` (`*RepositoryImpl`). Los dos casos de creación de plan reciben además el puerto de asesoramiento: `CrearPlanUseCase(repo, asesoramientos)` y `CrearPlanDesdePlantillaUseCase(plan_repo, plantilla_repo, catalogo_repo, asesoramientos)` |
 | Reloj | `application/reloj.py` (`Reloj`, `ZONA_NEGOCIO`) | Implementación `infrastructure/reloj.py` (`RelojSistema`) |
 
 Forma canónica de un caso de uso: obtener el agregado → `PlanNoEncontradoError` si es `None` → método del dominio (aquí se lanzan las reglas) → `guardar`.
@@ -281,7 +281,7 @@ Roles: **A** = admin, **N** = nutricionista, **P** = paciente (solo lo suyo).
 
 | Método | Ruta | Roles | Éxito | Errores propios |
 |---|---|---|---|---|
-| POST | `/planes` | A, N | Plan creado | `ID_INVALIDO` (pacienteId en ceros), `FECHA_INICIO_FUERA_DE_RANGO`, `VALOR_INVALIDO` (duración, necesidad, recomendación) |
+| POST | `/planes` | A, N | Plan creado | `ID_INVALIDO` (pacienteId en ceros), `FECHA_INICIO_FUERA_DE_RANGO`, `VALOR_INVALIDO` (duración, necesidad, recomendación), `ASESORAMIENTO_NO_HABILITADO` (I-P8) |
 | POST | `/planes/desde-plantilla` | A, N | Plan creado con días llenos | `PLANTILLA_NO_ENCONTRADA`, `RECETA_CATALOGO_NO_ENCONTRADA` + los de creación |
 | GET | `/planes` | A, N | Lista de planes `ACTIVO` | — |
 | GET | `/planes/paciente/{paciente_id}` | A, N, P (pertenencia) | Lista de planes del paciente | `ID_INVALIDO` |
@@ -292,8 +292,8 @@ Roles: **A** = admin, **N** = nutricionista, **P** = paciente (solo lo suyo).
 | POST | `/planes/{plan_id}/dias/{numero_dia}/tiempos` | A, N | Plan | `TIEMPO_COMIDA_DUPLICADO`, `DIA_FUERA_DE_DURACION` |
 | DELETE | `/planes/{plan_id}/dias/{numero_dia}/tiempos/{tipo}` | A, N | Plan | `TIEMPO_COMIDA_NO_ENCONTRADO` |
 | POST | `/planes/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas` | A, N | Plan | `RECETA_DUPLICADA`, `TIEMPO_COMIDA_NO_ENCONTRADO`, `VALOR_INVALIDO` |
-| POST | `.../recetas/desde-catalogo` | A, N | Plan | `RECETA_CATALOGO_NO_ENCONTRADA`, `RECETA_CATALOGO_INACTIVA`, `RECETA_DUPLICADA` |
-| DELETE | `.../recetas/{receta_id}` | A, N | Plan | `RECETA_NO_ENCONTRADA` |
+| POST | `/planes/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/desde-catalogo` | A, N | Plan (copia la receta, K5) | `RECETA_CATALOGO_NO_ENCONTRADA`, `RECETA_CATALOGO_INACTIVA`, `RECETA_DUPLICADA` |
+| DELETE | `/planes/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}` | A, N | Plan | `RECETA_NO_ENCONTRADA` |
 
 ### Catálogo de recetas (`/catalogo-recetas`)
 
@@ -302,10 +302,11 @@ Roles: A, N para todo (lectura y escritura).
 | Método | Ruta | Éxito | Errores propios |
 |---|---|---|---|
 | POST | `/catalogo-recetas` | Receta de catálogo | `RECETA_CATALOGO_DUPLICADA`, `VALOR_INVALIDO` |
-| GET | `/catalogo-recetas?soloActivas=` | Lista | — |
+| GET | `/catalogo-recetas?solo_activas=true` | Lista (por defecto todas; con `solo_activas=true`, solo las activas) | — |
 | GET | `/catalogo-recetas/{receta_catalogo_id}` | Receta | `RECETA_CATALOGO_NO_ENCONTRADA` |
 | PATCH | `/catalogo-recetas/{receta_catalogo_id}` | Receta | `RECETA_CATALOGO_NO_ENCONTRADA`, `RECETA_CATALOGO_DUPLICADA` |
-| PATCH | `.../activar`, `.../desactivar` | Receta | `RECETA_CATALOGO_NO_ENCONTRADA` |
+| PATCH | `/catalogo-recetas/{receta_catalogo_id}/activar` | Receta (`activa = true`) | `RECETA_CATALOGO_NO_ENCONTRADA` |
+| PATCH | `/catalogo-recetas/{receta_catalogo_id}/desactivar` | Receta (`activa = false`) | `RECETA_CATALOGO_NO_ENCONTRADA` |
 
 ### Plantillas (`/plantillas`)
 
@@ -316,18 +317,62 @@ Roles: A, N para todo.
 | POST | `/plantillas` | Plantilla | `PLANTILLA_DUPLICADA`, `VALOR_INVALIDO` (duración) |
 | GET | `/plantillas` | Lista | — |
 | GET | `/plantillas/{plantilla_id}` | Plantilla | `PLANTILLA_NO_ENCONTRADA` |
-| POST | `/plantillas/{id}/dias` | Plantilla | `PLANTILLA_DIA_DUPLICADO`, `PLANTILLA_DIA_FUERA_DE_DURACION` |
-| DELETE | `/plantillas/{id}/dias/{numero_dia}` | Plantilla | `PLANTILLA_DIA_NO_ENCONTRADO` |
-| POST | `/plantillas/{id}/dias/{numero_dia}/tiempos` | Plantilla | `PLANTILLA_TIEMPO_COMIDA_DUPLICADO` |
-| DELETE | `/plantillas/{id}/dias/{numero_dia}/tiempos/{tipo}` | Plantilla | `PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO` |
-| POST | `/plantillas/{id}/dias/{numero_dia}/tiempos/{tipo}/recetas` | Plantilla | `RECETA_CATALOGO_NO_ENCONTRADA`, `RECETA_CATALOGO_INACTIVA` (`AgregarPlantillaRecetaUseCase`) |
-| DELETE | `.../recetas/{receta_id}` | Plantilla | `PLANTILLA_RECETA_NO_ENCONTRADA` |
+| POST | `/plantillas/{plantilla_id}/dias` | Plantilla | `PLANTILLA_DIA_DUPLICADO`, `PLANTILLA_DIA_FUERA_DE_DURACION` |
+| DELETE | `/plantillas/{plantilla_id}/dias/{numero_dia}` | Plantilla | `PLANTILLA_DIA_NO_ENCONTRADO` |
+| POST | `/plantillas/{plantilla_id}/dias/{numero_dia}/tiempos` | Plantilla | `PLANTILLA_TIEMPO_COMIDA_DUPLICADO` |
+| DELETE | `/plantillas/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}` | Plantilla | `PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO` |
+| POST | `/plantillas/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas` | Plantilla | `RECETA_CATALOGO_NO_ENCONTRADA`, `RECETA_CATALOGO_INACTIVA` (`AgregarPlantillaRecetaUseCase`) |
+| DELETE | `/plantillas/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}` | Plantilla | `PLANTILLA_RECETA_NO_ENCONTRADA` |
 
 ### Salud
 
 | Método | Ruta | Acceso | Respuesta |
 |---|---|---|---|
 | GET | `/health` | anónimo | 200 o 503: `{"estado": "DISPONIBLE" \| "NO_DISPONIBLE", "componentes": [{"nombre": "baseDeDatos", "estado": ...}, {"nombre": "broker", "estado": ...}]}`. El componente `broker` solo aparece si `RABBITMQ_URL` está configurada (H2) |
+
+### Cuerpos (`presentation/api/schemas/schemas.py`)
+
+Entrada y salida en camelCase (`ModeloEntrada` solo acepta el alias camelCase; `ModeloSalida` serializa por alias). Límites: `nombre` ≤ 200, `unidad` ≤ 50, macronutrientes < 100 000 000, `cantidad` < 10 000 000 (§13). De entrada, los decimales se aceptan como número o texto; de salida, Pydantic los serializa como texto (`"2000.00"`). Los instantes de auditoría salen con `-04:00`.
+
+| Escritura | Cuerpo de entrada (schema) | Responde |
+|---|---|---|
+| `POST /planes` | `CrearPlanRequest`: `pacienteId`, `fechaInicio` (`YYYY-MM-DD`), `duracionDias` (15 o 30), `necesidad{calorias, proteinas, grasas, carbohidratos}`, `recomendacionTexto` | `PlanResponse` |
+| `POST /planes/desde-plantilla` | `CrearPlanDesdePlantillaRequest`: `plantillaId`, `pacienteId`, `fechaInicio`, `necesidad{…}`, `recomendacionTexto` (la duración sale de la plantilla) | `PlanResponse` |
+| `PATCH /planes/{plan_id}/recomendacion` | `ModificarRecomendacionRequest`: `texto` | `PlanResponse` |
+| `PATCH /planes/{plan_id}/estado` | `CambiarEstadoPlanRequest`: `nuevoEstado` (`ACTIVO`, `FINALIZADO`, `CANCELADO`) | `PlanResponse` |
+| `POST /planes/.../tiempos`, `POST /plantillas/.../tiempos` | `AgregarTiempoComidaRequest` / `AgregarPlantillaTiempoComidaRequest`: `tipo` (`DESAYUNO`, `MEDIA_MANANA`, `ALMUERZO`, `MERIENDA`, `CENA`, `MEDIA_NOCHE`; otro valor → 400 `SOLICITUD_INVALIDA`) | `PlanResponse` / `PlantillaResponse` |
+| `POST /planes/.../recetas` | `AgregarRecetaRequest`: `nombre`, `descripcion`, `instrucciones`, `cantidad`, `unidad` | `PlanResponse` |
+| `POST /planes/.../recetas/desde-catalogo` | `AgregarRecetaDesdeCatalogoRequest`: `recetaCatalogoId`, `cantidad?`, `unidad?` (si faltan, la porción por defecto del catálogo) | `PlanResponse` |
+| `POST /catalogo-recetas`, `PATCH /catalogo-recetas/{receta_catalogo_id}` | `CrearRecetaCatalogoRequest` / `ActualizarRecetaCatalogoRequest`: `nombre`, `descripcion`, `instrucciones`, `cantidad`, `unidad` | `RecetaCatalogoResponse` |
+| `POST /plantillas` | `CrearPlantillaRequest`: `nombre`, `descripcion`, `duracionDias` | `PlantillaResponse` |
+| `POST /plantillas/{plantilla_id}/dias` | `AgregarPlantillaDiaRequest`: `numeroDia` | `PlantillaResponse` |
+| `POST /plantillas/.../recetas` | `AgregarPlantillaRecetaRequest`: `recetaCatalogoId`, `cantidad`, `unidad` | `PlantillaResponse` |
+
+Los `DELETE` y los `PATCH .../activar` y `.../desactivar` no llevan cuerpo.
+
+| Respuesta | Campos |
+|---|---|
+| `PlanResponse` | `id`, `pacienteId`, `fechaInicio`, `fechaFin`, `estado`, `duracionDias`, `necesidad{calorias, proteinas, grasas, carbohidratos}`, `recomendacionTexto`, `dias[{id, numeroDia, tiemposComida[{id, tipo, recetas[{id, nombre, descripcion, instrucciones, cantidad, unidad}]}]}]`, `fechaCreacion`, `fechaModificacion` |
+| `RecetaCatalogoResponse` | `id`, `nombre`, `descripcion`, `instrucciones`, `cantidad`, `unidad`, `activa`, `fechaCreacion`, `fechaModificacion` |
+| `PlantillaResponse` | `id`, `nombre`, `descripcion`, `duracionDias`, `dias[{id, numeroDia, tiemposComida[{id, tipo, recetas[{id, recetaCatalogoId, cantidad, unidad}]}]}]`, `fechaCreacion`, `fechaModificacion` |
+
+Ejemplo mínimo (el paciente necesita un ASESORAMIENTO activo, I-P8):
+
+```http
+POST /planes
+Authorization: Bearer <token de admin o nutricionista>
+Content-Type: application/json
+
+{
+  "pacienteId": "3f2b8c1e-5d4a-4e6b-9c7d-1a2b3c4d5e6f",
+  "fechaInicio": "2026-01-01",
+  "duracionDias": 15,
+  "necesidad": {"calorias": 2000, "proteinas": 120, "grasas": 60, "carbohidratos": 250},
+  "recomendacionTexto": "Dieta hipocalórica"
+}
+```
+
+Responde 200 con el `PlanResponse`: `estado` `ACTIVO`, `fechaFin` `2026-01-15` y `dias` con los números 1 a 15, sin tiempos de comida.
 
 ## 12. Flujos principales
 
@@ -339,7 +384,7 @@ sequenceDiagram
     participant R as Router /planes
     participant UC as CrearPlanUseCase
     participant D as PlanNutricional
-    participant Repo as PlanRepositoryImpl
+    participant Repo as PlanNutricionalRepositoryImpl
     participant DB as PostgreSQL
     participant Rel as OutboxRelay
     participant MQ as RabbitMQ
@@ -394,31 +439,32 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }`. Los códigos genér
 
 ### Códigos propios (`domain/exceptions/`; status en `STATUS_POR_CODIGO`, lo no listado es 400)
 
-| Código | HTTP | Caso |
-|---|---|---|
-| `PLAN_NO_ENCONTRADO` | 400 | Plan inexistente con id bien formado (D2) |
-| `DIA_NO_ENCONTRADO` | 400 | El plan guardado no tiene ese día (solo planes anteriores a I-P) |
-| `DIA_FUERA_DE_DURACION` | 400 | Día fuera de `1..N` |
-| `TIEMPO_COMIDA_NO_ENCONTRADO` | 400 | El día no tiene ese tiempo |
-| `RECETA_NO_ENCONTRADA` | 400 | El tiempo no tiene esa receta |
-| `FECHA_INICIO_FUERA_DE_RANGO` | 400 | Fuera de 2000-01-01..2099-12-31 |
-| `ASESORAMIENTO_NO_HABILITADO` | 400 | El paciente no tiene un ASESORAMIENTO contratado y vigente (I-P8, R-4) |
-| `ID_INVALIDO` | 400 | Id mal formado en ruta o query, o `pacienteId` en ceros |
-| `PLAN_NO_MODIFICABLE` | 409 | Plan no `ACTIVO` |
-| `TRANSICION_ESTADO_INVALIDA` | 409 | Cambio de estado no permitido |
-| `TIEMPO_COMIDA_DUPLICADO` | 409 | Tipo ya presente en el día |
-| `RECETA_DUPLICADA` | 409 | Nombre repetido en el tiempo (sin distinguir mayúsculas) |
-| `RECETA_CATALOGO_NO_ENCONTRADA` | 400 | Receta de catálogo inexistente |
-| `RECETA_CATALOGO_INACTIVA` | 409 | Receta de catálogo desactivada |
-| `RECETA_CATALOGO_DUPLICADA` | 409 | Nombre de catálogo repetido |
-| `PLANTILLA_NO_ENCONTRADA` | 400 | Plantilla inexistente |
-| `PLANTILLA_DIA_NO_ENCONTRADO` | 400 | Día ausente en la plantilla |
-| `PLANTILLA_DIA_FUERA_DE_DURACION` | 400 | Día fuera de `1..N` de la plantilla |
-| `PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO` | 400 | Tiempo ausente |
-| `PLANTILLA_RECETA_NO_ENCONTRADA` | 400 | Receta ausente en la plantilla |
-| `PLANTILLA_DUPLICADA` | 409 | Nombre de plantilla repetido |
-| `PLANTILLA_DIA_DUPLICADO` | 409 | Día ya existente en la plantilla |
-| `PLANTILLA_TIEMPO_COMIDA_DUPLICADO` | 409 | Tipo ya presente en el día de la plantilla |
+| Código | HTTP | Excepción (`domain/exceptions/`) | Caso |
+|---|---|---|---|
+| `PLAN_NO_ENCONTRADO` | 400 | `PlanNoEncontradoError` (plan_exceptions.py) | Plan inexistente con id bien formado (D2) |
+| `DIA_NO_ENCONTRADO` | 400 | `DiaNoEncontradoError` (plan_exceptions.py) | El plan guardado no tiene ese día (solo planes anteriores a I-P) |
+| `DIA_FUERA_DE_DURACION` | 400 | `DiaFueraDeDuracionError` (plan_exceptions.py) | Día fuera de `1..N` |
+| `TIEMPO_COMIDA_NO_ENCONTRADO` | 400 | `TiempoComidaNoEncontradoError` (plan_exceptions.py) | El día no tiene ese tiempo |
+| `RECETA_NO_ENCONTRADA` | 400 | `RecetaNoEncontradaError` (plan_exceptions.py) | El tiempo no tiene esa receta |
+| `FECHA_INICIO_FUERA_DE_RANGO` | 400 | `FechaInicioFueraDeRangoError` (plan_exceptions.py) | Fuera de 2000-01-01..2099-12-31 |
+| `ASESORAMIENTO_NO_HABILITADO` | 400 | `AsesoramientoNoHabilitadoError` (plan_exceptions.py) | El paciente no tiene un ASESORAMIENTO contratado y vigente (I-P8, R-4) |
+| `ID_INVALIDO` | 400 | `IdInvalidoError` (plan_exceptions.py) | `pacienteId` en ceros (I-P1). Un UUID mal formado en ruta o query da el mismo código, pero desde Pydantic (tabla de abajo) |
+| `PLAN_NO_MODIFICABLE` | 409 | `PlanNoModificableError` (plan_exceptions.py) | Plan no `ACTIVO` |
+| `TRANSICION_ESTADO_INVALIDA` | 409 | `TransicionEstadoInvalidaError` (plan_exceptions.py) | Cambio de estado no permitido |
+| `TIEMPO_COMIDA_DUPLICADO` | 409 | `TiempoComidaDuplicadoError` (plan_exceptions.py) | Tipo ya presente en el día |
+| `RECETA_DUPLICADA` | 409 | `RecetaDuplicadaError` (plan_exceptions.py) | Nombre repetido en el tiempo (sin distinguir mayúsculas) |
+| `RECETA_CATALOGO_NO_ENCONTRADA` | 400 | `RecetaCatalogoNoEncontradaError` (catalogo_exceptions.py) | Receta de catálogo inexistente |
+| `RECETA_CATALOGO_INACTIVA` | 409 | `RecetaCatalogoInactivaError` (catalogo_exceptions.py) | Receta de catálogo desactivada |
+| `RECETA_CATALOGO_DUPLICADA` | 409 | `RecetaCatalogoDuplicadaError` (catalogo_exceptions.py) | Nombre de catálogo repetido |
+| `PLANTILLA_NO_ENCONTRADA` | 400 | `PlantillaNoEncontradaError` (plantilla_exceptions.py) | Plantilla inexistente |
+| `PLANTILLA_DIA_NO_ENCONTRADO` | 400 | `PlantillaDiaNoEncontradoError` (plantilla_exceptions.py) | Día ausente en la plantilla |
+| `PLANTILLA_DIA_FUERA_DE_DURACION` | 400 | `PlantillaDiaFueraDeDuracionError` (plantilla_exceptions.py) | Día fuera de `1..N` de la plantilla |
+| `PLANTILLA_TIEMPO_COMIDA_NO_ENCONTRADO` | 400 | `PlantillaTiempoComidaNoEncontradoError` (plantilla_exceptions.py) | Tiempo ausente |
+| `PLANTILLA_RECETA_NO_ENCONTRADA` | 400 | `PlantillaRecetaNoEncontradaError` (plantilla_exceptions.py) | Receta ausente en la plantilla |
+| `PLANTILLA_DUPLICADA` | 409 | `PlantillaDuplicadaError` (plantilla_exceptions.py) | Nombre de plantilla repetido |
+| `PLANTILLA_DIA_DUPLICADO` | 409 | `PlantillaDiaDuplicadoError` (plantilla_exceptions.py) | Día ya existente en la plantilla |
+| `PLANTILLA_TIEMPO_COMIDA_DUPLICADO` | 409 | `PlantillaTiempoComidaDuplicadoError` (plantilla_exceptions.py) | Tipo ya presente en el día de la plantilla |
+| `REGLA_DE_NEGOCIO` | 400 | `PlanNutricionalDomainError` (base) (plan_exceptions.py) | `codigo` por defecto de la base `PlanNutricionalDomainError` (`domain/exceptions/plan_exceptions.py`); solo sale si se lanza una excepción de dominio sin código propio. Toda excepción concreta declara el suyo |
 
 ### Cómo se produce cada respuesta (`exception_handlers.py`)
 
@@ -435,7 +481,11 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }`. Los códigos genér
 | Cualquier otra excepción | 500 `ERROR_INTERNO`, mensaje fijo, detalle solo al log |
 | 401, 403 | Mensaje fijo del catálogo; el motivo concreto solo va al log |
 
+Ninguna entrada realista llega a la base con un valor que no cabe: los schemas (`presentation/api/schemas/schemas.py`) limitan `nombre` a 200 caracteres, `unidad` a 50, los macronutrientes a < 100 000 000 y las cantidades a < 10 000 000 (fuera de eso, 400 `SOLICITUD_INVALIDA`).
+
 No existe `CONFLICTO_DE_CONCURRENCIA` en uso: no hay control de concurrencia optimista (§14.3). El código está declarado en el catálogo común (`errores_genericos.py`) pero ningún manejador lo produce.
+
+`DEMASIADAS_SOLICITUDES` (429) también está declarado en `errores_genericos.py` y en `POR_STATUS` (un `HTTPException` 429 se respondería con él), pero el límite de solicitudes lo aplica el gateway: este servicio no lo produce.
 
 ## 14. Persistencia
 
@@ -446,14 +496,28 @@ PostgreSQL 15 (`postgresql+asyncpg`), base `db_plan_nutricional`. Modelos en `in
 | Tabla | Contenido | Claves y restricciones |
 |---|---|---|
 | `planes_nutricionales` | Raíz del plan (necesidad aplanada en 4 columnas `Numeric(10,2)`) | PK `id` |
-| `plan_dias` | Día del plan | FK a plan; `UNIQUE (plan_id, numero_dia)` |
-| `tiempos_comida` | Tiempo de comida | FK a día; `UNIQUE (plan_dia_id, tipo)` |
-| `recetas` | Receta del plan (copia) | FK a tiempo; `UNIQUE (tiempo_comida_id, nombre)` |
-| `catalogo_recetas` | Receta de catálogo (porción aplanada) | `UNIQUE (nombre)` |
-| `plantillas_planes`, `plantilla_dias`, `plantilla_tiempos_comida`, `plantilla_recetas` | Plantilla y su estructura | `UNIQUE` de nombre; `UNIQUE (plantilla_id, numero_dia)`; `plantilla_recetas` referencia `catalogo_recetas` por FK |
+| `plan_dias` | Día del plan | FK a plan; `uq_plan_dias_plan_numero` `UNIQUE (plan_id, numero_dia)` |
+| `tiempos_comida` | Tiempo de comida | FK a día; `uq_tiempos_comida_dia_tipo` `UNIQUE (plan_dia_id, tipo)` |
+| `recetas` | Receta del plan (copia) | FK a tiempo; `uq_recetas_tiempo_nombre` `UNIQUE (tiempo_comida_id, nombre)` |
+| `catalogo_recetas` | Receta de catálogo (porción aplanada) | `uq_catalogo_recetas_nombre` `UNIQUE (nombre)` |
+| `plantillas_planes`, `plantilla_dias`, `plantilla_tiempos_comida`, `plantilla_recetas` | Plantilla y su estructura | `uq_plantillas_planes_nombre` `UNIQUE (nombre)`; `uq_plantilla_dias_plantilla_numero` `UNIQUE (plantilla_id, numero_dia)`; `uq_plantilla_tiempos_comida_dia_tipo` `UNIQUE (plantilla_dia_id, tipo)`; `plantilla_recetas` referencia `catalogo_recetas` por FK |
 | `outbox` | Eventos pendientes (M4) | PK `id`; payload `JSONB`; `publicado_en`, `intentos`, `ultimo_error`, `fallido_en`, `correlation_id` (`VARCHAR(64)`, nullable; H3); índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL AND fallido_en IS NULL` |
 | `eventos_procesados` | Inbox (M5) | PK `message_id` (`eventos_procesados_pkey`), `routing_key`, `procesado_en` |
 | `asesoramientos_habilitados` | Réplica de contratos de asesoramiento | PK `contrato_id`; índice por `paciente_id` |
+
+Los nombres de las restricciones son los de `migrations/sql/0001_esquema_base.sql`; §13 dice qué código de negocio responde cada una ante una carrera.
+
+Repositorios (`infrastructure/persistence/`), uno por puerto de `domain/repositories/`:
+
+| Archivo | Clase | Puerto |
+|---|---|---|
+| `plan_repository_impl.py` | `PlanNutricionalRepositoryImpl` (`guardar`, `obtener_por_id`, `obtener_por_paciente`, `listar_activos`; escribe el outbox) | `PlanNutricionalRepository` |
+| `receta_catalogo_repository_impl.py` | `RecetaCatalogoRepositoryImpl` (`guardar`, `obtener_por_id`, `listar(solo_activas)`, `existe_con_nombre`) | `RecetaCatalogoRepository` |
+| `plantilla_plan_repository_impl.py` | `PlantillaPlanRepositoryImpl` (`guardar`, `obtener_por_id`, `listar`, `existe_con_nombre`) | `PlantillaPlanRepository` |
+| `asesoramiento_repository_impl.py` | `AsesoramientoRepositoryImpl` (`tiene_asesoramiento_habilitado`, solo lectura) | `AsesoramientoRepository` |
+| `database.py` | `get_db_session`: sesión por petición, `commit` al salir y `rollback` ante excepción; punto de inyección de las pruebas de integración | — |
+
+`existe_con_nombre` es lo que comprueban los casos de uso para I-C1 e I-PL1 (409) antes de que actúe el `UNIQUE`.
 
 El repositorio de planes sincroniza el árbol completo (días, tiempos, recetas): lo que desaparece del agregado se quita de la colección ORM. `guardar` hace `flush()` dentro del repositorio para que un error de la base sea su 400/409 de negocio. El commit de `get_db_session` corre **antes** de enviar la respuesta (`Depends(..., scope="function")`, FastAPI ≥ 0.121): si falla, el cliente recibe 503 `SERVICIO_NO_DISPONIBLE` y no un 200 de algo que no se guardó (`test_si_la_base_se_cae_al_confirmar_la_respuesta_es_503_y_no_un_200_falso`).
 
@@ -467,7 +531,7 @@ El repositorio de planes sincroniza el árbol completo (días, tiempos, recetas)
 
 ### 14.4 Migraciones
 
-El esquema lo aplica **Alembic** (`uv run alembic upgrade head`; en Docker, el servicio `plan_nutricional_migrate`, del que depende `plan_nutricional_api` con `service_completed_successfully`). Es el mismo patrón que ms-catering. Antes lo creaba `docker-entrypoint-initdb.d`, que PostgreSQL solo ejecuta con el volumen vacío: un volumen existente quedaba sin las tablas y columnas nuevas.
+El esquema lo aplica **Alembic** (`uv run alembic upgrade head`; en Docker, el servicio `plan_nutricional_migrate`, del que depende `plan_nutricional_api` con `service_completed_successfully`). Es el mismo patrón que ms-catering. No se usa `docker-entrypoint-initdb.d` porque PostgreSQL solo lo ejecuta con el volumen vacío: un volumen existente quedaría sin las tablas y columnas nuevas.
 
 Las revisiones (`migrations/versions/`) ejecutan SQL escrito a mano y congelado en `migrations/sql/`; un cambio de esquema es siempre una revisión nueva. Son solo hacia adelante y todas idempotentes:
 
@@ -492,10 +556,11 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 | Contrato | `tests/contract/` | `uv run pytest -m contract -v` (Pact) |
 
 - **Unitarias:** AAA, nombres en español, dobles con `AsyncMock(spec=<PuertoABC>)`, fechas fijas. Cubren dominio, casos de uso, traductores de eventos, consumidor (`decidir`, inbox), relay, auditoría, Consul, límites, seguridad y tabla excepción→HTTP.
-- **Integración:** cero mocks; aislamiento por transacción reversible (`create_savepoint`); `test_convenciones_del_entorno.py` es un guardián estático de esas reglas. Cubre flujos de la API, errores y seguridad, auditoría, respuestas, el consumidor con inbox y el outbox (`test_outbox_planes.py`: `POST /planes` deja el plan y una fila `plan_nutricional.creado` pendiente; un rechazo por regla o por la base no deja fila). La fixture `fabrica_sesion` del conftest comparte la transacción del `cliente` para leer la base. El relay se prueba contra PostgreSQL con un exchange falso, el único doble de la carpeta (`tests/integration/test_outbox_relay.py`: tope de intentos, broker caído y fallo único), porque la suite no tiene broker propio; la concurrencia entre réplicas (`SKIP LOCKED`) necesita dos conexiones y la prueban los relays .NET con el mismo patrón. La unitaria `test_outbox_relay.py` cubre el mensaje AMQP y el ciclo de vida de la tarea. H3 (R-13): `tests/integration/test_correlacion_api.py` (eco, generado, inválido reemplazado, 401/404/415/500 con la cabecera, fila de outbox con el id de la petición y con uno nuevo sin contexto), `test_consumidor_inbox.py` (el manejador hereda el `correlation_id` del mensaje o el `message_id`) y `test_outbox_relay.py` (la propiedad AMQP); unitarias en `tests/unit/infrastructure/test_correlacion.py` y `tests/unit/presentation/test_correlacion_middleware.py`.
+- **Integración:** cero mocks; aislamiento por transacción reversible (`create_savepoint`); `test_convenciones_del_entorno.py` es un guardián estático de esas reglas. Todo test que crea un plan pide la fixture `paciente_asesorado` (`tests/integration/conftest.py`): `await paciente_asesorado()` ejecuta el manejador real de `servicio.contratado` dentro de la transacción del test y devuelve el id de un paciente habilitado (I-P8). Cubre flujos de la API, errores y seguridad, auditoría, respuestas, el consumidor con inbox y el outbox (`test_outbox_planes.py`: `POST /planes` deja el plan y una fila `plan_nutricional.creado` pendiente; un rechazo por regla o por la base no deja fila). La fixture `fabrica_sesion` del conftest comparte la transacción del `cliente` para leer la base. El relay se prueba contra PostgreSQL con un exchange falso, el único doble de la carpeta (`tests/integration/test_outbox_relay.py`: tope de intentos, broker caído y fallo único), porque la suite no tiene broker propio; la concurrencia entre réplicas (`SKIP LOCKED`) necesita dos conexiones y la prueban los relays .NET con el mismo patrón. La unitaria `test_outbox_relay.py` cubre el mensaje AMQP y el ciclo de vida de la tarea. H3 (R-13): `tests/integration/test_correlacion_api.py` (eco, generado, inválido reemplazado, 401/404/415/500 con la cabecera, fila de outbox con el id de la petición y con uno nuevo sin contexto), `test_consumidor_inbox.py` (el manejador hereda el `correlation_id` del mensaje o el `message_id`) y `test_outbox_relay.py` (la propiedad AMQP); unitarias en `tests/unit/infrastructure/test_correlacion.py` y `tests/unit/presentation/test_correlacion_middleware.py`.
 - **Contrato:** el pact `pacts/app-paciente-ms-plan-nutricional.json` (consumidor `app-paciente`, interacciones de `GET /planes/...`) lo genera `consumer/test_app_paciente_consume_planes.py` y lo verifica `provider/test_verificar_planes_provider.py` contra la app real sobre PostgreSQL. `test_convenciones_contrato.py` vigila las convenciones.
 - **Cobertura (K4):** medición oficial = capa unitaria, `fail_under = 80` (`pyproject.toml`). Prohibido `# pragma: no cover` y bajar `fail_under`. Medir una subcarpeta suelta con `--cov` falla aunque sus pruebas pasen.
-- No hay linter ni formateador configurados.
+- **Linter:** Ruff (`select` explícito en `pyproject.toml`), en el hook de pre-commit y en el CI; no hay formateador. Detalle en `CLAUDE.md` («CI y calidad») y la skill `ci-quality-plan-nutricional`.
+- Convenciones de cada capa: `tests/README.md` y las skills `testing-plan-nutricional`, `integration-testing-plan-nutricional` y `contract-testing-plan-nutricional`.
 
 ## 16. Trazabilidad
 
@@ -503,7 +568,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 |---|---|---|
 | I-P: el plan nace con los días `1..N` | `plan_nutricional.py` (`crear`, `_obtener_dia`) | `tests/unit/domain/test_plan_nutricional.py` |
 | I-P1 / I-P2 | `plan_nutricional.py` | `test_plan_nutricional.py`; `test_errores_y_seguridad.py` (400 `ID_INVALIDO`, `FECHA_INICIO_FUERA_DE_RANGO`) |
-| I-P8: el plan exige el asesoramiento (R-4) | `crear_plan.py`, `crear_plan_desde_plantilla.py`, `asesoramiento_repository_impl.py` | `test_crear_plan.py`, `test_crear_plan_desde_plantilla.py`; `tests/integration/test_planes_api_flujo_incorrecto.py` (sin réplica, contrato cancelado, desde plantilla) y la fixture `paciente_asesorado` de `tests/integration/conftest.py` |
+| I-P8: el plan exige el asesoramiento (R-4) | `crear_plan.py`, `crear_plan_desde_plantilla.py`, `asesoramiento_repository_impl.py` | `test_crear_plan.py`, `test_crear_plan_desde_plantilla.py`; `tests/integration/test_planes_api_flujo_incorrecto.py` (sin réplica, contrato cancelado, cancelación llegada antes que el contrato, desde plantilla) y la fixture `paciente_asesorado` de `tests/integration/conftest.py` |
 | Ciclo de vida (I-P6, I-P7) | `plan_nutricional.py` (`cambiar_estado`, `_verificar_modificable`) | `test_plan_nutricional.py`, `tests/unit/application/test_cambiar_estado_plan.py` |
 | VOs (duración, porción, necesidad, recomendación) | `value_objects.py` | `tests/unit/domain/test_value_objects.py` |
 | Receta copia del catálogo (K5) | `agregar_receta_desde_catalogo.py`, `crear_plan_desde_plantilla.py` | `test_agregar_receta_desde_catalogo.py`, `test_crear_plan_desde_plantilla.py` |
@@ -548,6 +613,7 @@ uv run fastapi dev main.py                                       # API en el hos
 docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + API (necesita la red nurtricenter_net)
 ```
 
+- El compose tiene tres servicios: `plan_nutricional_db` (PostgreSQL 15, volumen `plan_nutricional_postgres_data`), `plan_nutricional_migrate` (`alembic upgrade head`, termina al acabar) y `plan_nutricional_api` (arranca cuando la migración terminó bien).
 - La red `nurtricenter_net` la crea el `docker-compose.yml` del repositorio `ms-api-gateway` (Consul, RabbitMQ y gateway); el sistema completo está en su `docker-compose.sistema.yml`.
 - En contenedor la API escucha en 8000 y se publica en el host como 8010 (acceso directo solo para depurar; el camino normal es `localhost:5000/plan-nutricional`). El compose fija `AUTH_HABILITADA=true`, `CONSUL_URL=http://consul:8500` y `RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/`. Los secretos (`JWT_SECRET`, `RABBITMQ_*`, `PLAN_NUTRICIONAL_DB_PASSWORD`) salen del `.env` sin versionar y no tienen valor por defecto: sin ellos el compose no arranca (S6, R-8; plantilla en `.env.example`). `plan_nutricional_migrate` corre con `AUTH_HABILITADA=false`: no atiende HTTP y no recibe el secreto. La imagen es `betonavarro/ms-plan-nutricional:2.0.0`.
 - Un `docker compose down -v` borra el volumen de la base: no hacerlo sin necesidad.
@@ -569,6 +635,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **200 con el recurso en toda escritura**, camelCase en HTTP; snake_case en eventos | A5 para HTTP; M7 mantiene el estilo del productor Python |
 | **El repositorio hace `flush()` en `guardar`** | Un error de base se traduce a 400/409 antes de responder |
 | **El plan exige el asesoramiento (I-P8, R-4)** | El plan es el producto del ASESORAMIENTO contratado en ms-contratos: la réplica lo habilita y su cancelación lo revoca. `contrato.completado` no revoca: el ASESORAMIENTO dura un día y el job diario de contratos lo completa, pero el plan que produjo sigue su curso. Es una precondición sobre una réplica de otro BC, como `C1_PACIENTE_DESCONOCIDO` en contratos: 400 y no 409 |
+| **La cancelación del asesoramiento es terminal y no depende del orden de llegada** (`manejadores.contrato_cancelado`) | M3 reencola un fallo transitorio, así que `contrato.cancelado` puede procesarse antes que su `servicio.contratado`: se guarda la fila ya inactiva y el alta posterior no la reactiva. Sin esa marca, un contrato cancelado habilitaría planes |
 | **Sin HTTP síncrono entre servicios (A4)**: no hay puerto ni adaptador hacia ms-pacientes | Los datos de otros servicios llegan por eventos |
 | **Alembic con SQL escrito a mano** (`migrations/sql/`), no autogenerado | El esquema ya existía en SQL; la cadena parte del esquema más antiguo para migrar también volúmenes anteriores (§14.4) |
 | **Sin contenedor de DI**; routers anotan el puerto ABC | Test unitario vigila la inversión de dependencias |

@@ -46,8 +46,11 @@ Eres un especialista en testing de Python para el microservicio **ms-plan-nutric
 6. `pytest.raises(<ExcepcionDeDominio>)` con la excepción concreta del dominio,
    nunca `Exception`. Añade `match=` cuando el mensaje forme parte del contrato.
 7. Reutiliza las fixtures de `tests/conftest.py` (`construir_plan`, `necesidad`,
-   `receta_catalogo`, `construir_plantilla`, `plan_repo_mock`,
-   `catalogo_repo_mock`, `plantilla_repo_mock`). Si necesitas una fixture nueva
+   `receta_catalogo`, `construir_plantilla`, `reloj_fijo`, `plan_repo_mock`,
+   `catalogo_repo_mock`, `plantilla_repo_mock`, `asesoramiento_repo_mock`).
+   Los casos de creación reciben el puerto de asesoramiento (I-P8):
+   `CrearPlanUseCase(repo, asesoramientos)` y
+   `CrearPlanDesdePlantillaUseCase(plan_repo, plantilla_repo, catalogo_repo, asesoramientos)`. Si necesitas una fixture nueva
    que sirva a varios archivos, añádela allí; si es local, déjala en el archivo.
 8. `asyncio_mode = "auto"`: los tests `async def` **no** llevan decorador.
 9. Nada de I/O real: ni red, ni disco, ni base de datos, ni `sleep`. Ninguna

@@ -57,11 +57,11 @@ npx lint-staged                                      # ejecutar a mano el hook s
 
 Flujo del commit: `git commit` → `.husky/pre-commit` → `npx lint-staged` → `uv run ruff check --fix` sobre los
 `*.py` en staging (config en `package.json`). Lo autocorregible se corrige y se re-agrega; si queda un error
-(p. ej. `F821`), el commit se aborta. El `package.json` de la raíz es **solo tooling**; el de `playwright/` es otro proyecto.
+(p. ej. `F821`), el commit se aborta. El `package.json` de la raíz es **solo tooling**.
 
 Ruff usa un `select` explícito en `pyproject.toml` (`E4`, `E7`, `E9`, `F`, `W191`, `E101`) para que el
 resultado no cambie con la versión de ruff. `W191`/`E101` fuerzan indentación con **espacios** (PEP 8),
-igual que `.editorconfig`. No hay formateador: `ruff format` reescribiría ~79 archivos.
+igual que `.editorconfig`. No hay formateador: `ruff format` reescribiría buena parte del código (si se adopta, en un commit `style:` aparte).
 
 ## CI y calidad
 
@@ -72,7 +72,7 @@ igual que `.editorconfig`. No hay formateador: `ruff format` reescribiría ~79 a
 - Para configurar o diagnosticar hooks/CI/Sonar, carga la skill `ci-quality-plan-nutricional`.
 
 Trampas:
-- **Husky fija `core.hooksPath=.husky/_`**: `.pre-commit-config.yaml` (tarea anterior) queda como histórico y ya no se ejecuta. No corras `pre-commit install`: chocaría con Husky.
+- **Husky fija `core.hooksPath=.husky/_`**: `.pre-commit-config.yaml` ya no se ejecuta. No corras `pre-commit install`: chocaría con Husky.
 - El hook corre en Git Bash: `uv` y `npx` deben estar en el PATH.
 - `coverage.xml` (CI) está en `.gitignore`; la evidencia versionada sigue siendo `coverage-unit.xml`.
 
@@ -116,8 +116,9 @@ src/plan_nutricional/
 ```
 
 - Tres Aggregate Roots: `PlanNutricional` (con ciclo de vida), `RecetaCatalogo` y `PlantillaPlan`. Las
-  invariantes se protegen **dentro** del agregado. Única excepción: I-C2 (receta de catálogo inactiva) la
-  comprueban los casos de uso que leen el catálogo, porque cruza dos agregados.
+  invariantes se protegen **dentro** del agregado. Dos excepciones, porque cruzan agregados: I-C2 (receta de
+  catálogo inactiva) la comprueban los casos de uso que leen el catálogo, e I-P8 (asesoramiento) los dos de
+  creación de plan, sobre la réplica de otro BC.
 - Forma canónica de un caso de uso: obtener el agregado → `PlanNoEncontradoError` si es `None` → método del
   dominio (aquí se lanzan las reglas) → `guardar`.
 - **No hay contenedor de DI.** Cada router define `_get_repo` y similares con `Depends(get_db_session, scope="function")`,
@@ -140,8 +141,11 @@ src/plan_nutricional/
   `timedelta`.
 - **I-P8 (R-4)**: un plan (directo o desde plantilla) solo se crea si el paciente tiene un ASESORAMIENTO
   activo en la réplica `asesoramientos_habilitados`; si no, 400 `ASESORAMIENTO_NO_HABILITADO`. Lo comprueban los
-  dos casos de uso con el puerto `AsesoramientoRepository`, después de `crear()`. En los tests de integración, la
-  fixture `paciente_asesorado` siembra la réplica dentro de la transacción reversible.
+  dos casos de uso con el puerto `AsesoramientoRepository`, después de `crear()`: `CrearPlanUseCase(repo, asesoramientos)`
+  y `CrearPlanDesdePlantillaUseCase(plan_repo, plantilla_repo, catalogo_repo, asesoramientos)`. La cancelación es
+  terminal: si `contrato.cancelado` llega antes que su `servicio.contratado`, `manejadores.contrato_cancelado` guarda
+  la fila ya inactiva y el alta posterior no la reactiva. En los tests de integración, la fixture
+  `paciente_asesorado` siembra la réplica dentro de la transacción reversible.
 - **I-P**: el plan nace con exactamente los días `1..N`; no se agregan ni se borran (`DELETE /dias/{n}` vacía
   el día). Fuera de `1..N` → 400 `DIA_FUERA_DE_DURACION`.
 - Las recetas del plan son **copias** de las del catálogo (K5): editar o desactivar el catálogo no altera
@@ -163,7 +167,9 @@ subagentes `test-writer`, `integration-test-writer` y `pact-writer` tienen alcan
 - Nombres en español: `test_<accion>_<condicion>_<resultado_esperado>`. `asyncio_mode = "auto"`: sin decorador.
 - Dobles: **siempre** `AsyncMock(spec=<PuertoABC>)`; `assert_awaited_once_with`, nunca `assert_called_once_with`;
   cada rama de error cierra con `repo.guardar.assert_not_awaited()`.
-- Fechas fijas (`date(2026, 1, 1)`), nunca `date.today()`. Reutilizá las fixtures de `tests/conftest.py`.
+- Fechas fijas (`date(2026, 1, 1)`), nunca `date.today()`. Reutilizá las fixtures de `tests/conftest.py`
+  (`construir_plan`, `plan_repo_mock`, `asesoramiento_repo_mock`…) y, en integración, las de
+  `tests/integration/conftest.py`: `cliente`, `fabrica_sesion` y `paciente_asesorado` (todo test que crea un plan la pide).
 - Dónde va cada test lo decide el **I/O**: dominio, casos de uso, mappers y tabla excepción→HTTP en
   `tests/unit/`; cuerpos de endpoint y SQL de repositorios en `tests/integration/`.
 - Prohibido en `tests/unit/`: doblar `AsyncSession`, simular resultados de SQLAlchemy, levantar un cliente HTTP.
@@ -196,7 +202,8 @@ consumidores. G3: el código es la verdad cuando un documento lo contradice; se 
 - D1: invariantes dentro del agregado, antes de mutar, citando su código (`# I-P2`).
 - D2: todo fallo de negocio esperable es 400 o 409, nunca 500. Entrada externa: nunca se parsea a ciegas
   (la configuración leída al arrancar puede fallar rápido). Id mal formado o vacío → 400 `ID_INVALIDO`; id
-  bien formado inexistente → **400** `<ENTIDAD>_NO_ENCONTRADO`; 404 solo para un path inexistente; rol o
+  bien formado inexistente → **400** `<ENTIDAD>_NO_ENCONTRADO` (si es la réplica de otro BC que puede no haber
+  llegado, el código de la invariante: aquí `ASESORAMIENTO_NO_HABILITADO`); 404 solo para un path inexistente; rol o
   pertenencia → 403 `ACCESO_DENEGADO`. Un código único por caso, mensaje en español con tilde. No se usa 422.
 - D3: un agregado por transacción; lo que toca a otro viaja por evento.
 - D4: cada regla del caso de estudio vive solo en su BC dueño. Este servicio es dueño de la duración del
@@ -226,6 +233,7 @@ estos códigos y mensajes idénticos en todos los servicios; el detalle técnico
 | Path inexistente / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
 | Sin token o token inválido | 401 | `NO_AUTENTICADO` |
 | Rol insuficiente o recurso ajeno | 403 | `ACCESO_DENEGADO` |
+| Límite de solicitudes (lo aplica el gateway; este servicio no lo produce) | 429 | `DEMASIADAS_SOLICITUDES` |
 
 Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13), nunca uno de esta tabla.
 
@@ -233,7 +241,8 @@ Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13
 - M1: un exchange topic durable `nurtricenter.events`; routing keys `<entidad>.<participio>` en snake_case;
   una cola `<servicio>.eventos`.
 - M2: DLX `nurtricenter.events.dlx` con una cola `<cola>.dlq`; nada se descarta.
-- M3: un fallo transitorio se reintenta una vez y va a la DLQ; un payload que viola el contrato va directo a la DLQ.
+- M3: un fallo transitorio se reintenta una vez y va a la DLQ; un payload que viola el contrato o que rechaza una
+  regla de negocio (`PlanNutricionalDomainError`) va directo a la DLQ.
 - M4: Outbox en la misma transacción que el agregado; relay con publisher confirms; `message_id` = id de la fila.
   El relay toma las filas con `FOR UPDATE SKIP LOCKED` (cada fila la publica una sola réplica) y aparta una fila
   (`fallido_en`) tras 10 intentos fallidos con el broker disponible; una caída del broker no cuenta intentos.
@@ -294,8 +303,8 @@ Si dos fuentes se contradicen (este archivo, `docs/DESIGN.md`, el README o el c�
 
 1. No la resuelvas por tu cuenta ni elijas la opción que te parezca mejor.
 2. No escribas código que dependa del punto en disputa; si podés avanzar con otra parte, seguí y dejalo aislado.
-3. Registrala con la skill `/incoherencia`. El primer registro crea `INCOHERENCIAS.md` en la raíz de este
-   repositorio con su plantilla; cada entrada lleva el siguiente `INC-<n>` y el estado `ABIERTA`.
+3. Registrala con la skill `/incoherencia`. El primer registro crea el `INCOHERENCIAS.md` global de la raíz del monorepo `api-integracion` (fuera del monorepo, el de la raíz de este repositorio)
+   con su plantilla; cada entrada lleva el siguiente `INC-<n>` y el estado `ABIERTA`.
 4. Empezá la respuesta con `⚠ INC-<n>`, con las opciones y tu recomendación.
 5. Solo el usuario decide. Cuando decida, anotá su decisión en la entrada y pasala a `RESUELTA`.
 

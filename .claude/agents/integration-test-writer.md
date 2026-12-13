@@ -50,8 +50,11 @@ test no es tuyo: es del `test-writer`.
 ## Reglas no negociables
 
 1. **Cero mocks.** Si aparece un `AsyncMock`, `MagicMock` o `patch`, no es una
-   prueba de integración. Las fixtures de `tests/conftest.py` (builders de
-   dominio y dobles de puertos) **no se usan** en esta carpeta.
+   prueba de integración (la única excepción es el exchange falso de
+   `test_outbox_relay.py`: no hay broker propio). Las fixtures de
+   `tests/conftest.py` (builders de dominio y dobles de puertos) **no se usan**
+   en esta carpeta; las de aquí son `cliente`, `fabrica_sesion` y
+   `paciente_asesorado`.
 2. **No ensucies la base de datos.** Los tests corren sobre
    `db_plan_nutricional`, la misma de desarrollo, y no dejan ni una fila: la
    fixture `cliente` envuelve cada test en una transacción que se revierte
@@ -82,10 +85,14 @@ test no es tuyo: es del `test-writer`.
    `exception_handlers.py`.
 2. Consulta la skill `integration-testing-plan-nutricional` para el patrón exacto,
    el mapa de errores a HTTP y los ejemplos ya escritos.
-3. Comprueba que PostgreSQL está levantado; si no, levántalo:
-   `docker compose -f ms-plan-nutricional-docker-compose.yml up -d`
+3. Comprueba que PostgreSQL está levantado y migrado; si no:
+   `docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db`
+   y `uv run alembic upgrade head`
 4. Escribe los tests en el archivo de flujo que corresponda —correcto o
    incorrecto—, reutilizando los helpers `cuerpo_plan()` y `_crear_plan()`.
+   Crear un plan exige un ASESORAMIENTO (I-P8): pide la fixture
+   `paciente_asesorado` y usa `await paciente_asesorado()` como `pacienteId`;
+   sin ella, `POST /planes` responde 400 `ASESORAMIENTO_NO_HABILITADO`.
 5. Ejecuta `uv run pytest tests/integration -q` y corrige hasta que pase.
 6. **Ejecuta la validación del entorno** y comprueba que sigue en verde:
    `uv run pytest tests/integration/test_convenciones_del_entorno.py -v`

@@ -34,9 +34,12 @@ lenta y no aportaría nada. Estas pruebas existen para ver lo que un mock oculta
    jerarquía plan → día → tiempo de comida → receta).
 2. La **traducción de errores** (`exception_handlers.py` → status HTTP + cuerpo
    `{codigo, mensaje}`, D2).
+3. El **`commit` y el `rollback`** de `get_db_session`.
 4. La **seguridad**: el cliente manda por defecto un token de `admin`
    (`emitir_token`/`cabecera` en `conftest.py`); la autenticación está activada.
-3. El **`commit` y el `rollback`** de `get_db_session`.
+
+El único doble admitido en la carpeta es el exchange falso de
+`test_outbox_relay.py`: la suite no tiene broker propio.
 
 ## 2. El aislamiento — lo más importante de este módulo
 
@@ -45,7 +48,7 @@ No hay base de prueba aparte, no hay `TRUNCATE`, no hay `CREATE DATABASE`.
 
 El problema: la app hace `commit()` al final de cada petición. Si ese commit
 llegara a la base, cada test dejaría filas sueltas. La solución, en la fixture
-`cliente` de `tests/integration/conftest.py`:
+`fabrica_sesion` de `tests/integration/conftest.py` (que `cliente` usa para la app):
 
 ```python
 conexion = await motor_test.connect()
@@ -59,6 +62,10 @@ fabrica_sesion = async_sessionmaker(
 ...
 await transaccion.rollback()                       # 3. se deshace todo
 ```
+
+Un test que pide `fabrica_sesion` además de `cliente` lee la base dentro de la
+misma transacción (por ejemplo, la tabla `outbox`) y ve lo que escribieron las
+peticiones sin que nada se confirme.
 
 Consecuencias que hay que tener presentes al escribir tests:
 
@@ -81,10 +88,16 @@ Mismo AAA y mismo naming en español que las unitarias. Los archivos llevan
 `pytestmark = pytest.mark.integration` y los tests reciben la fixture `cliente`
 (un `httpx.AsyncClient` sobre la app FastAPI real vía `ASGITransport`).
 
+**Crear un plan exige un ASESORAMIENTO (I-P8).** Sin él, `POST /planes` responde
+400 `ASESORAMIENTO_NO_HABILITADO`. Todo test que crea un plan pide la fixture
+`paciente_asesorado`: `await paciente_asesorado()` ejecuta el manejador real de
+`servicio.contratado` en la transacción del test y devuelve el id (texto) de un
+paciente habilitado; `await paciente_asesorado(paciente_id)` habilita uno concreto.
+
 ```python
-async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cliente):
+async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cliente, paciente_asesorado):
     # Arrange — el plan nace con sus 15 días (I-P)
-    plan_id = (await cliente.post("/planes", json=cuerpo_plan(str(uuid4())))).json()["id"]
+    plan_id = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()["id"]
     await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
 
     # Act
@@ -123,13 +136,17 @@ rechaza con 400 `SOLICITUD_INVALIDA`. Los parámetros de ruta y de query no camb
 
 | Archivo | Contenido |
 |---|---|
-| `tests/integration/conftest.py` | `url_bd`, `comprobar_bd`, `motor_test`, `cliente` |
-| `tests/integration/test_planes_api_flujo_correcto.py` | camino feliz + helper `cuerpo_plan()` |
-| `tests/integration/test_planes_api_flujo_incorrecto.py` | 400 / 409 + helper `_crear_plan()` |
+| `tests/integration/conftest.py` | `url_bd`, `comprobar_bd`, `motor_test`, `fabrica_sesion`, `cliente`, `paciente_asesorado`; helpers `emitir_token`, `cabecera` |
+| `tests/integration/test_planes_api_flujo_correcto.py` | camino feliz + helper `cuerpo_plan(paciente_id)` |
+| `tests/integration/test_planes_api_flujo_incorrecto.py` | 400 / 409 (incluido I-P8) + helper `_crear_plan(cliente, paciente_asesorado)` |
 | `tests/integration/test_errores_y_seguridad.py` | D2 (ningún 500), 401/403, pertenencia, 503 y `/health` |
 | `tests/integration/test_respuestas_api.py` | A5: cada escritura responde 200 con el recurso igual que su GET |
 | `tests/integration/test_auditoria_api.py` | D8: fechas de auditoría con `-04:00` |
-| `tests/integration/test_consumidor_inbox.py` | M5: inbox y efecto en una sola transacción |
+| `tests/integration/test_correlacion_api.py` | H3: `X-Correlation-Id` en respuestas, errores y outbox |
+| `tests/integration/test_consumidor_inbox.py` | M5: inbox y efecto en una sola transacción (define su propia `fabrica_sesion`) |
+| `tests/integration/test_outbox_planes.py` | M4: el plan y su fila de outbox en la misma transacción |
+| `tests/integration/test_outbox_relay.py` | Relay del outbox con exchange falso: tope de intentos, broker caído |
+| `tests/integration/test_migraciones.py` | Alembic sobre esquemas temporales en una transacción revertida |
 | `tests/integration/test_convenciones_del_entorno.py` | guardián automático de estas reglas |
 
 Las fixtures de `tests/conftest.py` (builders de dominio y `AsyncMock`) **no se
@@ -151,7 +168,8 @@ Todo cuerpo de error es `{"codigo": "...", "mensaje": "..."}` (D2). No hay 422.
 | `TransicionEstadoInvalidaError` | 409 | `TRANSICION_ESTADO_INVALIDA` |
 | `*Duplicado*` / `*Duplicada*` | 409 | `TIEMPO_COMIDA_DUPLICADO`, `RECETA_DUPLICADA`, `RECETA_CATALOGO_DUPLICADA`, `PLANTILLA_DUPLICADA` |
 | `RecetaCatalogoInactivaError` | 409 | `RECETA_CATALOGO_INACTIVA` |
-| `*FueraDeDuracion*` | 400 | `DIA_FUERA_DE_DURACION` |
+| `*FueraDeDuracion*` · fecha de inicio fuera de rango | 400 | `DIA_FUERA_DE_DURACION`, `PLANTILLA_DIA_FUERA_DE_DURACION`, `FECHA_INICIO_FUERA_DE_RANGO` |
+| Paciente sin ASESORAMIENTO activo al crear un plan (I-P8) | 400 | `ASESORAMIENTO_NO_HABILITADO` |
 | Cualquier otro `ValueError` de dominio | 400 | `VALOR_INVALIDO` (mensaje fijo) |
 | Cuerpo o parámetro inválido (Pydantic) | 400 | `SOLICITUD_INVALIDA` |
 | Valor que la base rechaza (SQLSTATE 22, p. ej. carácter NUL) | 400 | `DATO_FUERA_DE_RANGO` |
@@ -174,8 +192,9 @@ assert respuesta.json() == {
 ## 6. Comandos
 
 ```powershell
-# Levantar la base (una vez)
-docker compose -f ms-plan-nutricional-docker-compose.yml up -d
+# Levantar y migrar la base (una vez)
+docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db
+uv run alembic upgrade head
 
 # Solo integración
 uv run pytest tests/integration -v
@@ -187,8 +206,8 @@ uv run pytest -m integration
 uv run pytest
 ```
 
-Sin PostgreSQL levantado, `comprobar_bd` hace `pytest.skip` y la suite reporta
-`156 passed, 21 skipped`. **Nunca hagas que una prueba de integración rompa la
+Sin PostgreSQL levantado (o sin migrar), `comprobar_bd` hace `pytest.skip` y la
+suite reporta las de integración como `skipped`. **Nunca hagas que una prueba de integración rompa la
 suite de quien no tiene Docker arriba.**
 
 ### El guardián del entorno
