@@ -4,7 +4,7 @@
 **Responsable:** Luis Humberto Navarro Ribeiro  
 **Bounded Context:** BC2 – Planificación Nutricional  
 **Diseño del servicio:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Pruebas:** [`tests/README.md`](tests/README.md)  
-**Repositorio:** https://github.com/nutricenter-diplo/ms-plan-nutricional-mod-6
+**Repositorio:** https://github.com/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6
 
 Microservicio desarrollado aplicando **Domain Driven Design (DDD)**, **Arquitectura Limpia (Clean Architecture)**
 y **CQRS**, con separación estricta de comandos (escritura) y consultas (lectura). Expone una **API REST**
