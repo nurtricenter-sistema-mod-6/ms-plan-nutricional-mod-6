@@ -303,7 +303,7 @@ Si dos fuentes se contradicen (este archivo, `docs/DESIGN.md`, el README o el c�
 
 1. No la resuelvas por tu cuenta ni elijas la opción que te parezca mejor.
 2. No escribas código que dependa del punto en disputa; si podés avanzar con otra parte, seguí y dejalo aislado.
-3. Registrala con la skill `/incoherencia`. El primer registro crea el `INCOHERENCIAS.md` global de la raíz del monorepo `api-integracion` (fuera del monorepo, el de la raíz de este repositorio)
+3. Registrala con la skill `/incoherencia`. El primer registro crea el `INCOHERENCIAS.md` global del repositorio de sistema `nurtricenter-sistema-mod-6` (clonado al lado de este: `../nurtricenter-sistema-mod-6/INCOHERENCIAS.md`)
    con su plantilla; cada entrada lleva el siguiente `INC-<n>` y el estado `ABIERTA`.
 4. Empezá la respuesta con `⚠ INC-<n>`, con las opciones y tu recomendación.
 5. Solo el usuario decide. Cuando decida, anotá su decisión en la entrada y pasala a `RESUELTA`.
