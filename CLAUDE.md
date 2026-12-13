@@ -243,7 +243,7 @@ Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13
   por defecto. S3: cada endpoint declara sus roles.
 - S4: con rol `paciente`, el recurso debe ser del claim `paciente_id` (lo emite el gateway; sin él, 403).
   `sub` es el nombre de usuario, no el PacienteId.
-- S6: `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` comunes a todos los servicios.
+- S6: `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` comunes a todos los servicios, sin valores por defecto: salen del `.env` (no versionado; `.env.example` con marcadores) junto con las credenciales de RabbitMQ y de la base, y el servicio o el compose no arrancan si falta uno (R-8). Con la autenticación activada, sin `JWT_SECRET` la configuración no carga; los tests fijan el suyo en `tests/conftest.py`.
 - S8: autenticación por defecto; solo `/health` es anónimo. Un token con más de un `rol` (o un `rol` que no
   es texto) no tiene ningún rol: 403.
 - Los roles por ruta coinciden con la matriz de roles del gateway.

@@ -7,6 +7,13 @@ Se divide en dos bloques:
 2. **Mocks de los puertos** — dobles de prueba que sustituyen a los repositorios.
 """
 
+import os
+
+# S6 (R-8): la configuración no trae secreto del JWT. Los tests usan uno propio, fijado antes de
+# importar `settings` (se instancia al importarse).
+os.environ.setdefault("JWT_SECRET", "secreto-de-pruebas-de-al-menos-32-bytes-de-largo")
+
+
 from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock

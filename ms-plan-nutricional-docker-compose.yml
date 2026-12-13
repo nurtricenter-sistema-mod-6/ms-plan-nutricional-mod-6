@@ -21,7 +21,7 @@ services:
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: ${PLAN_NUTRICIONAL_DB_PASSWORD:?falta en .env (ver .env.example)}
       POSTGRES_DB: db_plan_nutricional
     ports:
       - "5434:5432"   # 5434 en el host — no colisiona con catering_db (5433) ni con nurtricenter_db (5432)
@@ -40,7 +40,9 @@ services:
     restart: "no"
     command: ["alembic", "upgrade", "head"]
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:password@plan_nutricional_db:5432/db_plan_nutricional
+      DATABASE_URL: postgresql+asyncpg://postgres:${PLAN_NUTRICIONAL_DB_PASSWORD:?falta en .env (ver .env.example)}@plan_nutricional_db:5432/db_plan_nutricional
+      # S6: la migración no atiende HTTP, así que no recibe el secreto del JWT.
+      AUTH_HABILITADA: "false"
     depends_on:
       plan_nutricional_db:
         condition: service_healthy
@@ -52,14 +54,14 @@ services:
     container_name: plan_nutricional_api
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:password@plan_nutricional_db:5432/db_plan_nutricional
+      DATABASE_URL: postgresql+asyncpg://postgres:${PLAN_NUTRICIONAL_DB_PASSWORD:?falta en .env (ver .env.example)}@plan_nutricional_db:5432/db_plan_nutricional
       APP_ENV: docker
       SERVICIO_NOMBRE: ms-plan-nutricional
       SERVICIO_PUERTO: 8000
       CONSUL_URL: http://consul:8500
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?falta en .env (ver .env.example)}:${RABBITMQ_PASSWORD:?falta en .env (ver .env.example)}@rabbitmq:5672/
       AUTH_HABILITADA: "true"
-      JWT_SECRET: ${JWT_SECRET:-nurtricenter-secreto-compartido-2026}
+      JWT_SECRET: ${JWT_SECRET:?falta en .env (ver .env.example)}
       JWT_ISSUER: ${JWT_ISSUER:-nurtricenter-gateway}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-nurtricenter-api}
     ports:

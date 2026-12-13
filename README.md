@@ -475,43 +475,73 @@ src/plan_nutricional/
 
 ---
 
-## Cómo Ejecutar
+## Cómo levantarlo
 
-> Se requiere tener la base de datos PostgreSQL activa antes de iniciar la API.
+Guía autosuficiente: sirve igual en el monorepo y con este servicio como repositorio propio (Módulo 6).
+
+**Requisitos.** Docker con Compose v2; para desarrollar, Python 3.12 y uv. La infraestructura común (Consul,
+RabbitMQ, el API Gateway y la red externa `nurtricenter_net`) la levanta el repositorio `ms-api-gateway`
+(`docker compose up -d --build` allí, o el sistema completo con `scripts/levantar.ps1`).
+
+**1. Secretos (`.env`, S6).** Nada se versiona ni tiene valor por defecto: sin `.env` el compose no arranca.
+En el monorepo, `pwsh -File ms-api-gateway/scripts/generar-env.ps1` lo escribe. A mano:
 
 ```bash
-# 1. Levantar PostgreSQL (crea la BD y las tablas automáticamente)
-docker compose -f ms-plan-nutricional-docker-compose.yml up -d
+cp .env.example .env
+```
 
-# 2. Instalar dependencias
+| Variable | Origen |
+|---|---|
+| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Copiar del `.env` de `ms-api-gateway`: deben ser idénticas en todo el sistema |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Copiar del `.env` de `ms-api-gateway` (el usuario lo crea RabbitMQ al iniciar su volumen) |
+| `PLAN_NUTRICIONAL_DB_PASSWORD` | Propia: letras y dígitos, por ejemplo `openssl rand -base64 24 \| tr -dc A-Za-z0-9` |
+| `DATABASE_URL`, `APP_ENV`, `LOG_LEVEL` | Solo para correr en el host: `postgresql+asyncpg://postgres:<PLAN_NUTRICIONAL_DB_PASSWORD>@localhost:5434/db_plan_nutricional` |
+
+La base fija su contraseña al crear el volumen: si se cambia `PLAN_NUTRICIONAL_DB_PASSWORD`, hay que recrear el volumen
+(`docker compose -f ms-plan-nutricional-docker-compose.yml down -v`, borra los datos).
+
+**2. Docker.**
+
+```bash
+docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # plan_nutricional_db (PostgreSQL 15, host 5434; volumen `plan_nutricional_postgres_data`) y la API en el host 8010
+```
+
+El servicio se registra en Consul como `ms-plan-nutricional` y se usa por el gateway: `http://localhost:5000/plan-nutricional/...`
+con un token de `POST /auth/login` (claves demo `CLAVE_<ROL>` del `.env` del gateway). El puerto 8010 queda solo
+para depurar; también exige token (S2).
+
+**3. En el equipo (desarrollo).**
+
+```bash
+docker compose -f ms-plan-nutricional-docker-compose.yml up -d plan_nutricional_db
 uv sync
-
-# 3. Levantar la API
-uv run fastapi dev main.py
-# → disponible en http://localhost:8000
-# → documentación Swagger en http://localhost:8000/docs (solo con APP_ENV=development, el default; R-10)
-# La autenticación está activada: cada petición necesita el JWT del api-gateway.
-# Solo para desarrollo se puede apagar con AUTH_HABILITADA=false.
-# En Windows, si la consola es cp1252: PYTHONIOENCODING=utf-8 uv run uvicorn main:app
+uv run alembic upgrade head          # el esquema lo crea Alembic
+uv run fastapi dev main.py           # http://localhost:8000; lee DATABASE_URL y JWT_SECRET del .env
 ```
 
-El esquema lo aplica Alembic, con una base vacía o con una existente (en Docker lo hace el servicio
-`plan_nutricional_migrate` antes de arrancar la API):
+Con la autenticación activada (S2, el valor por defecto) y sin `JWT_SECRET`, la configuración no carga y la API
+no arranca. Consul y RabbitMQ quedan desactivados en el host (`CONSUL_URL` y `RABBITMQ_URL` vacíos).
+
+**4. Tests.** No necesitan `.env`: inyectan su propio secreto de prueba.
 
 ```bash
-uv run alembic upgrade head
+uv run pytest tests/unit -q          # unitarias, sin base
+uv run pytest -q                     # suite completa: integración contra PostgreSQL migrado (TEST_DATABASE_URL o DATABASE_URL)
 ```
 
-```bash
-# Detener la base de datos
-docker compose -f ms-plan-nutricional-docker-compose.yml down
+**5. CI/CD.** El pipeline corre los tests sin secretos y, para desplegar, inyecta como secretos del repositorio
+`JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` y `PLAN_NUTRICIONAL_DB_PASSWORD` (los mismos nombres del `.env`); `JWT_ISSUER` y
+`JWT_AUDIENCE` pueden ser variables comunes.
+**Comandos útiles**
 
-# Ver logs de la BD
+```bash
+docker compose -f ms-plan-nutricional-docker-compose.yml down        # detener (con -v borra también los datos)
 docker logs plan_nutricional_db
-
-# Inspeccionar la BD manualmente
 docker exec -it plan_nutricional_db psql -U postgres -d db_plan_nutricional
 ```
+
+En Docker, el servicio `plan_nutricional_migrate` aplica `alembic upgrade head` antes de arrancar la API, con una
+base vacía o con una existente. En Windows, si la consola es cp1252: `PYTHONIOENCODING=utf-8 uv run uvicorn main:app`.
 
 ---
 

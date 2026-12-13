@@ -523,11 +523,11 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 
 | Variable | Valor por defecto | Uso |
 |---|---|---|
-| `DATABASE_URL` | `postgresql+asyncpg://postgres:password@localhost:5434/db_plan_nutricional` | Base de datos |
+| `DATABASE_URL` | `postgresql+asyncpg://postgres:password@localhost:5434/db_plan_nutricional` (solo desarrollo; el `.env` y el compose la fijan con `PLAN_NUTRICIONAL_DB_PASSWORD`) | Base de datos |
 | `APP_ENV`, `LOG_LEVEL` | `development`, `INFO` | Entorno y log (formato `%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s`; `-` fuera de una petición o mensaje, H3) |
 | `MAX_TAMANO_SOLICITUD_BYTES` | `1048576` | Límite de cuerpo (413) |
 | `AUTH_HABILITADA` | `true` | S2; `false` solo en desarrollo |
-| `JWT_SECRET`, `JWT_ALGORITHM`, `JWT_ISSUER`, `JWT_AUDIENCE` | `nurtricenter-secreto-compartido-2026`, `HS256`, `nurtricenter-gateway`, `nurtricenter-api` | S6; exige `sub`, `exp`, `iss` y `aud` |
+| `JWT_SECRET`, `JWT_ALGORITHM`, `JWT_ISSUER`, `JWT_AUDIENCE` | — (obligatorio con `AUTH_HABILITADA=true`: sin él la configuración no carga, R-8), `HS256`, `nurtricenter-gateway`, `nurtricenter-api` | S6; exige `sub`, `exp`, `iss` y `aud` |
 | `RABBITMQ_URL` | vacío | Vacío = no arrancan relay ni consumidor |
 | `RABBITMQ_EXCHANGE`, `RABBITMQ_COLA` | `nurtricenter.events`, `ms-plan-nutricional.eventos` | Topología |
 | `OUTBOX_INTERVALO_SEGUNDOS` | `2.0` | Frecuencia del relay |
@@ -545,7 +545,7 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 ```
 
 - La red `nurtricenter_net` la crea el `docker-compose.yml` del repositorio `ms-api-gateway` (Consul, RabbitMQ y gateway); el sistema completo está en su `docker-compose.sistema.yml`.
-- En contenedor la API escucha en 8000 y se publica en el host como 8010 (acceso directo solo para depurar; el camino normal es `localhost:5000/plan-nutricional`). El compose fija `AUTH_HABILITADA=true`, `CONSUL_URL=http://consul:8500` y `RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/`. La imagen es `betonavarro/ms-plan-nutricional:2.0.0`.
+- En contenedor la API escucha en 8000 y se publica en el host como 8010 (acceso directo solo para depurar; el camino normal es `localhost:5000/plan-nutricional`). El compose fija `AUTH_HABILITADA=true`, `CONSUL_URL=http://consul:8500` y `RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/`. Los secretos (`JWT_SECRET`, `RABBITMQ_*`, `PLAN_NUTRICIONAL_DB_PASSWORD`) salen del `.env` sin versionar y no tienen valor por defecto: sin ellos el compose no arranca (S6, R-8; plantilla en `.env.example`). `plan_nutricional_migrate` corre con `AUTH_HABILITADA=false`: no atiende HTTP y no recibe el secreto. La imagen es `betonavarro/ms-plan-nutricional:2.0.0`.
 - Un `docker compose down -v` borra el volumen de la base: no hacerlo sin necesidad.
 - **Cola existente:** RabbitMQ no cambia los argumentos de una cola ya declarada. Si `ms-plan-nutricional.eventos` existía sin la dead letter, la nueva declaración falla con `PRECONDITION_FAILED`: hay que borrar esa cola una vez desde la consola de RabbitMQ.
 - **Migraciones:** ver §14.4.
