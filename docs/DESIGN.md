@@ -532,6 +532,7 @@ La base es el esquema más antiguo, y no el actual, para que la misma cadena sir
 | `RABBITMQ_EXCHANGE`, `RABBITMQ_COLA` | `nurtricenter.events`, `ms-plan-nutricional.eventos` | Topología |
 | `OUTBOX_INTERVALO_SEGUNDOS` | `2.0` | Frecuencia del relay |
 | `CONSUL_URL`, `SERVICIO_NOMBRE`, `SERVICIO_PUERTO` | vacío, `ms-plan-nutricional`, `8000` | Registro en Consul (vacío = no se registra) |
+| `CONSUL_REREGISTRO_SEGUNDOS` | `10` | Cada cuánto se comprueba el registro en Consul y se rehace si se perdió (R-1) |
 | `SERVICIO_DIRECCION` | vacío | Dirección que se anuncia en Consul y que usa su health check. Vacío = la IP del hostname; si no resuelve, `127.0.0.1` con un warning (R-19) |
 
 ### Ejecución
@@ -600,6 +601,6 @@ docker compose -f ms-plan-nutricional-docker-compose.yml up -d --build   # BD + 
 | **Inbox (M5, M6)** | `eventos_procesados` con PK `message_id`; el efecto y el registro en el inbox van en una sola transacción. Sin `message_id` se usa el hash SHA-256 del contenido. Un choque con la PK del inbox (otra réplica) se trata como «ya procesado»; cualquier otra violación de integridad se propaga como fallo transitorio |
 | **Arranque** | `lifespan` arranca relay y consumidor **solo si `RABBITMQ_URL`** tiene valor, y registra en Consul solo si `CONSUL_URL` tiene valor; el consumidor reintenta la conexión cada 5 s mientras el broker no esté disponible (`connect_robust`) |
 | **JWT (S2, S6)** | HS256 con `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` comunes; exige `sub`, `exp`, `iss` y `aud` |
-| **Consul (H1)** | `RegistroConsul` anuncia el servicio con su IP de contenedor y puerto, con un health check HTTP a `/health` cada 5 s (timeout 3 s; R-12) |
+| **Consul (H1)** | `RegistroConsul` anuncia el servicio con su IP de contenedor y puerto, con un health check HTTP a `/health` cada 5 s (timeout 3 s; R-12). Cada `CONSUL_REREGISTRO_SEGUNDOS` (10) hace `GET /v1/agent/service/{id}` y, si responde 404 (Consul reiniciado), lo vuelve a registrar (R-1) |
 | **Salud (H2)** | `/health` ejecuta `SELECT 1` y, si hay broker configurado, abre y cierra una conexión (timeout 3 s) |
 | **Reloj (D7)** | El «hoy» del negocio sale de un `Reloj` en America/La_Paz (`hoy_negocio()`), nunca de `date.today()` dentro de la lógica |

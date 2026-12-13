@@ -248,7 +248,7 @@ Un error de negocio usa el código propio de su catálogo (`docs/DESIGN.md` §13
   es texto) no tiene ningún rol: 403.
 - Los roles por ruta coinciden con la matriz de roles del gateway.
 
-**Descubrimiento y salud.** H1: registro en Consul con el nombre que usa el gateway y check HTTP a
+**Descubrimiento y salud.** H1: registro en Consul con el nombre que usa el gateway (cada instancia lo comprueba periódicamente y lo rehace si Consul lo perdió, R-1) y check HTTP a
 `/health`. H2: `/health` comprueba base y broker y responde 200 o 503 con
 `{"estado":"DISPONIBLE"|"NO_DISPONIBLE","componentes":[{"nombre":"baseDeDatos",...},{"nombre":"broker",...}]}`.
 H3 (DEBERÍA): propagar `X-Correlation-Id` de punta a punta. Se acepta si cumple `^[A-Za-z0-9._-]{1,64}$`; si
