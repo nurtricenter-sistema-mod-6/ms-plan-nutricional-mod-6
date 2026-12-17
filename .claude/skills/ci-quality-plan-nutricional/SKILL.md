@@ -12,7 +12,8 @@ description: Configuración y diagnóstico de la cadena de calidad de ms-plan-nu
 | Linter | `pyproject.toml` → `[tool.ruff]` | Ruff con `select` explícito: `E4, E7, E9, F, W191, E101` |
 | Hook | `.husky/pre-commit` | Ejecuta `npx lint-staged` en cada `git commit` |
 | Archivos en staging | `package.json` → `"lint-staged"` | `*.py` → `uv run ruff check --fix` |
-| CI | *(pendiente, Módulo 6)* | Retirado el workflow del Módulo 5; previsto: `uv sync --locked` → `ruff check` → `pytest tests/unit --cov` → SonarCloud |
+| CI | `.github/workflows/ci.yml` → job `build` | En push y PR a `main`/`develop`: `uv sync --locked` → `compileall` → `ruff check` → `pytest tests/unit --cov` → SonarCloud |
+| CD | `ci.yml` → jobs `docker` y `deploy`, `deploy/` | Solo en push a `main`: imagen a Docker Hub y deploy por SSH en la EC2 (`deploy/deploy.sh`) |
 | Análisis estático | `sonar-project.properties` | Organización y projectKey de SonarCloud, `src/` y `tests/`, cobertura desde `coverage.xml` |
 
 El linter es **el mismo** en el hook y en el CI. Si el hook pasa, el paso de lint del CI también pasa. Si cambias las reglas en `pyproject.toml`, ambos lugares quedan actualizados.
@@ -45,6 +46,8 @@ git config core.hooksPath   # debe imprimir .husky/_
 | El paso de Sonar dice "You are running CI analysis while Automatic Analysis is enabled" | Automatic Analysis está activo en SonarCloud | Ir a *Administration → Analysis Method* y desactivarlo |
 | El paso de Sonar falla con 401 o "Project not found" | Falta `SONAR_TOKEN`, o la organización o el projectKey no coinciden | Revisar el secret y `sonar-project.properties` |
 | Sonar muestra 0 % de cobertura | No encuentra `coverage.xml` | El paso de pytest debe generar `--cov-report=xml:coverage.xml` antes del scan |
+| El job `deploy` falla en "Configurar la clave SSH" (`ssh-keyscan`) | La EC2 está apagada o su IP pública cambió (sin Elastic IP) | Encender la instancia y actualizar el secret `SSH_HOST` |
+| `deploy.sh` termina con "la API no respondió" | Falló la migración o falta una variable del `.env` del servidor | `docker compose --env-file ~/ms-plan-nutricional/.env -f ~/ms-plan-nutricional/deploy/docker-compose.prod.yml logs` |
 
 ## 5. Verificar que el hook bloquea
 

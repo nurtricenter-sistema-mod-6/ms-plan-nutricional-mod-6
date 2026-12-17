@@ -131,9 +131,27 @@ uv run pytest tests/unit -q          # unitarias, sin base
 uv run pytest -q                     # suite completa: integración contra PostgreSQL migrado (TEST_DATABASE_URL o DATABASE_URL)
 ```
 
-**5. CI/CD.** El pipeline corre los tests sin secretos y, para desplegar, inyecta como secretos del repositorio
-`JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` y `PLAN_NUTRICIONAL_DB_PASSWORD` (los mismos nombres del `.env`); `JWT_ISSUER` y
-`JWT_AUDIENCE` pueden ser variables comunes.
+**5. CI/CD (GitHub Actions + AWS EC2).** `.github/workflows/ci.yml` tiene tres jobs:
+
+| Job | Cuándo | Qué hace |
+|---|---|---|
+| `build` | push y PR a `main`/`develop` | `uv sync --locked` → `compileall` → `ruff check` → `pytest tests/unit --cov` → SonarCloud |
+| `docker` | push a `main` | Compila la imagen y la publica en Docker Hub (`ms-plan-nutricional-mod-6:latest` y `:<sha>`) |
+| `deploy` | después de `docker` | Por SSH copia `deploy/` a la EC2 y ejecuta `deploy/deploy.sh <sha> <imagen>` |
+
+`deploy.sh` descarga la imagen y levanta `deploy/docker-compose.prod.yml`: PostgreSQL → migración
+(`alembic upgrade head`) → API, y espera a que `/health` responda. El servidor se prepara una sola vez con
+`deploy/setup-server.sh` (Docker, swap de 1 GB, `~/ms-plan-nutricional/.env` y la red `nurtricenter_net`):
+
+```bash
+scp -i clave.pem deploy/setup-server.sh ubuntu@<IP>:~
+ssh -i clave.pem ubuntu@<IP> 'bash setup-server.sh'
+```
+
+Secrets del repositorio: `SONAR_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SSH_HOST`, `SSH_USER` (`ubuntu`) y
+`SSH_PRIVATE_KEY` (contenido del `.pem`). Los secretos de la aplicación (`POSTGRES_PASSWORD`, `JWT_SECRET`) viven
+solo en el `.env` del servidor. Sin Elastic IP, la IP pública cambia al reiniciar la instancia: hay que actualizar
+`SSH_HOST`. Logs en el servidor: `docker logs -f plan_nutricional_api`.
 
 **Comandos útiles**
 
@@ -173,7 +191,8 @@ Cómo se montan, qué cubre cada capa y por qué la cobertura unitaria y la comp
 común `NUR-TRICENTER-Defensa` del repositorio `ms-api-gateway`, a través del gateway.
 
 **Calidad.** Cada `git commit` pasa Ruff por Husky + lint-staged (`npm install` una vez tras clonar), y
-el CI en GitHub Actions está pendiente de reconfigurar en el CI/CD del Módulo 6 (el workflow del Módulo 5, que disparaba en `master`, se retiró; queda en el historial). Detalle y
+cada push o PR a `main`/`develop` corre el CI en GitHub Actions con el mismo linter, las pruebas unitarias con
+cobertura y el escaneo de SonarCloud (ver «CI/CD» arriba). Detalle y
 diagnóstico: `CLAUDE.md` («CI y calidad») y la skill `.claude/skills/ci-quality-plan-nutricional/SKILL.md`.
 
 ---
