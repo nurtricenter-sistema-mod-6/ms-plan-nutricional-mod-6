@@ -1,0 +1,125 @@
+# Integración y entrega continua de ms-plan-nutricional.
+# En cada push y pull request a main o develop:
+#   1. instala dependencias con uv (lockfile congelado)
+#   2. compila las fuentes (compileall)
+#   3. linter (ruff, el mismo que fuerza el hook de Husky)
+#   4. pruebas unitarias + cobertura (umbral 80 % en pyproject.toml)
+#   5. análisis estático en SonarCloud (importa coverage.xml)
+# Solo en push a main (entrega continua):
+#   6. docker: compila la imagen y la publica en Docker Hub (:latest y :<sha>)
+#   7. deploy: por SSH copia deploy/ al servidor EC2 y ejecuta deploy/deploy.sh <sha> <imagen>
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  build:
+    name: Compilación, lint, tests y SonarCloud
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # SonarCloud necesita el historial completo (blame / código nuevo)
+
+      - name: Instalar uv + Python 3.12
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Compilar las fuentes
+        run: uv run python -m compileall -q src
+
+      - name: Lint (ruff)
+        run: uv run ruff check . --output-format=github
+
+      - name: Pruebas unitarias + cobertura
+        run: uv run pytest tests/unit --cov --cov-report=xml:coverage.xml --cov-report=term
+
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # ── Entrega continua: solo en push a main (o ejecución manual sobre main), nunca en PRs ──
+
+  docker:
+    name: Imagen Docker (build + push)
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login en Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Compilar y publicar la imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/ms-plan-nutricional-mod-6:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/ms-plan-nutricional-mod-6:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy en EC2 (SSH)
+    needs: docker
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-produccion
+      cancel-in-progress: false
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      APP_DIR: ms-plan-nutricional # relativo al HOME del usuario SSH (lo crea deploy/setup-server.sh)
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/ms-plan-nutricional-mod-6
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar la clave SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copiar los archivos de despliegue al servidor
+        run: |
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" "mkdir -p $APP_DIR/deploy"
+          scp -i ~/.ssh/deploy_key deploy/docker-compose.prod.yml deploy/deploy.sh \
+            "$SSH_USER@$SSH_HOST:$APP_DIR/deploy/"
+
+      - name: Ejecutar el script de despliegue
+        run: |
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" \
+            "bash $APP_DIR/deploy/deploy.sh '${{ github.sha }}' '$IMAGE'"

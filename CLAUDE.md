@@ -65,9 +65,13 @@ igual que `.editorconfig`. No hay formateador: `ruff format` reescribiría buena
 
 ## CI y calidad
 
-- **GitHub Actions:** pendiente de reconfigurar en el CI/CD del Módulo 6 (el workflow del Módulo 5, que disparaba en `master`, se retiró; queda en el historial). Pasos previstos: `uv sync --locked` → `ruff check` →
-  `pytest tests/unit --cov --cov-report=xml:coverage.xml` → SonarCloud.
-- **SonarCloud** (`sonar-project.properties`): todavía con la org `luishumbertonavarro` del Módulo 5; se cambia a la de `nurtricenter-sistema-mod-6` al configurar el CI/CD.
+- **GitHub Actions** (`.github/workflows/ci.yml`): en push y PR a `main`/`develop`, job `build`: `uv sync --locked` → `compileall` → `ruff check` →
+  `pytest tests/unit --cov --cov-report=xml:coverage.xml` → SonarCloud. Solo en push a `main`: job `docker` (publica
+  `<DOCKERHUB_USERNAME>/ms-plan-nutricional-mod-6:latest` y `:<sha>`) y job `deploy` (SSH a la EC2 → `deploy/deploy.sh <sha> <imagen>`).
+- **Despliegue** (`deploy/`): `setup-server.sh` prepara la EC2 una vez; `docker-compose.prod.yml` levanta PostgreSQL →
+  `alembic upgrade head` → API. Secrets: `SONAR_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`.
+  La imagen es `ms-plan-nutricional-mod-6` (no `ms-plan-nutricional`) para no pisar el `:latest` del repositorio del Módulo 5.
+- **SonarCloud** (`sonar-project.properties`): org `nurtricenter-sistema-mod-6`, projectKey `nurtricenter-sistema-mod-6_ms-plan-nutricional-mod-6`.
   Requiere el secret `SONAR_TOKEN` en GitHub y **Automatic Analysis desactivado** en SonarCloud (si no, el scan del CI falla).
 - Para configurar o diagnosticar hooks/CI/Sonar, carga la skill `ci-quality-plan-nutricional`.
 
