@@ -116,7 +116,7 @@ están disponibles en el plan gratuito. Documentarlo en el README.
   badges de Build y Release.
 - `CLAUDE.md` (sección "CI y calidad": formateador, dos workflows, monitoreo; quitar "No hay formateador") y skill
   `ci-quality-plan-nutricional`.
-- Guion del video (≈5 min) en `docs/guion-video-cicd.md`: commit con hook fallando y pasando → PR → Build +
+- Guion del video (≈5 min) (fuera del repositorio, no se versiona): commit con hook fallando y pasando → PR → Build +
   SonarCloud → merge a `main` → Release (2 jobs) → app en EC2 → monitoreo/logs → push directo a `main`
   rechazado.
 
@@ -130,7 +130,7 @@ están disponibles en el plan gratuito. Documentarlo en el README.
 `.github/workflows/release.yml` (nuevo), `.github/workflows/ci.yml` (borrar), `deploy/docker-compose.prod.yml`,
 `deploy/deploy.sh`, `deploy/setup-server.sh`, `deploy/logs.sh` (nuevo), `deploy/monitoring/**` (solo opción B),
 `src/plan_nutricional/presentation/api/main.py` y `pyproject.toml`/`uv.lock` (solo opción B), `README.md`,
-`CLAUDE.md`, `.claude/skills/ci-quality-plan-nutricional/`, `docs/guion-video-cicd.md` (nuevo).
+`CLAUDE.md`, `.claude/skills/ci-quality-plan-nutricional/`.
 
 ## Verificación
 1. Local: `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest tests/unit --cov` (≥ 80 %).
