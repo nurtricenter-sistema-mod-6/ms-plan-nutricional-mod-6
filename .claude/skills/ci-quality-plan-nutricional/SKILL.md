@@ -11,7 +11,7 @@ description: Configuración y diagnóstico del ciclo CI/CD de ms-plan-nutriciona
 |---|---|---|
 | Linter y formateador | `pyproject.toml` → `[tool.ruff]` | Ruff con `select` explícito: `E4, E7, E9, F, W191, E101`; `ruff format` para el formato |
 | Hook | `.husky/pre-commit` | `npx lint-staged` y luego `uv run pytest tests/unit -q -x` en cada `git commit` |
-| Archivos en staging | `package.json` → `"lint-staged"` | `*.py` → `uv run ruff format` + `uv run ruff check --fix` |
+| Archivos en staging | `package.json` → `"lint-staged"` | `*.py` → `uv run ruff check --fix` y luego `uv run ruff format` (un fix puede dejar código sin formatear) |
 | Build | `.github/workflows/build.yml` | **Solo** en PR a `main`/`develop` (`opened`, `synchronize`, `reopened`, `review_requested`): `uv sync --locked` → `compileall` + `uv build` → `ruff format --check` → `ruff check` → `pytest tests/unit --cov` → SonarCloud |
 | Release | `.github/workflows/release.yml` | **Solo** en push a `main`. Job `build` (compilación, tests, imagen a Docker Hub) → job `release` (SSH a la EC2, `deploy/deploy.sh`, logs en el resumen) |
 | Monitoreo | `deploy/docker-compose.prod.yml` → servicio `dozzle`, `deploy/logs.sh` | Logs en vivo en `http://<IP>:8080` (usuario `admin`, contraseña `DOZZLE_PASSWORD` del `.env` del servidor) |
