@@ -7,6 +7,7 @@ R-1: Consul corre en modo -dev (en memoria) y pierde los registros al reiniciars
 instancia vive, cada `reintento_segundos` comprueba que su registro siga en el agente y, si no
 está, lo vuelve a crear. No se re-registra a ciegas para no reiniciar el estado del health check.
 """
+
 import asyncio
 import logging
 import socket
@@ -25,7 +26,11 @@ def _direccion_propia(hostname: str) -> str:
     try:
         return socket.gethostbyname(hostname)
     except OSError as error:
-        logger.warning("No se pudo resolver el hostname %s (%s); se anuncia 127.0.0.1", hostname, error)
+        logger.warning(
+            "No se pudo resolver el hostname %s (%s); se anuncia 127.0.0.1",
+            hostname,
+            error,
+        )
         return "127.0.0.1"
 
 
@@ -70,7 +75,9 @@ class RegistroConsul:
         return httpx.AsyncClient(timeout=5, transport=self._transport)
 
     def iniciar(self) -> None:
-        self._tarea = asyncio.create_task(self._mantener_registro(), name="registro-consul")
+        self._tarea = asyncio.create_task(
+            self._mantener_registro(), name="registro-consul"
+        )
 
     async def esperar_registro(self) -> None:
         """Espera el primer registro (la tarea sigue comprobándolo después)."""
@@ -86,7 +93,9 @@ class RegistroConsul:
                 pass
 
     async def _esta_registrado(self, client: httpx.AsyncClient) -> bool:
-        respuesta = await client.get(f"{self._consul_url}/v1/agent/service/{self.servicio_id}")
+        respuesta = await client.get(
+            f"{self._consul_url}/v1/agent/service/{self.servicio_id}"
+        )
         if respuesta.status_code == 404:
             return False
         respuesta.raise_for_status()
@@ -100,19 +109,28 @@ class RegistroConsul:
                 async with self._cliente() as client:
                     if not await self._esta_registrado(client):
                         respuesta = await client.put(
-                            f"{self._consul_url}/v1/agent/service/register", json=self.definicion()
+                            f"{self._consul_url}/v1/agent/service/register",
+                            json=self.definicion(),
                         )
                         respuesta.raise_for_status()
                         logger.info(
                             "%s en Consul como %s (%s:%d)",
-                            "Re-registrado" if self._registrado.is_set() else "Registrado",
-                            self.servicio_id, self._direccion, self._puerto,
+                            "Re-registrado"
+                            if self._registrado.is_set()
+                            else "Registrado",
+                            self.servicio_id,
+                            self._direccion,
+                            self._puerto,
                         )
                         self._registrado.set()
                 consul_disponible = True
             except httpx.HTTPError as error:
                 if consul_disponible is not False:
-                    logger.warning("Consul no disponible (%s); reintento cada %.0f s", error, self._reintento)
+                    logger.warning(
+                        "Consul no disponible (%s); reintento cada %.0f s",
+                        error,
+                        self._reintento,
+                    )
                 consul_disponible = False
             await asyncio.sleep(self._reintento)
 

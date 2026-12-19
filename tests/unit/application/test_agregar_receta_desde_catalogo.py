@@ -56,6 +56,7 @@ def construir_comando(plan_id, receta_catalogo_id, cantidad=None, unidad=None):
 # Camino feliz y regla de valores por defecto
 # ---------------------------------------------------------------------------
 
+
 async def test_sin_cantidad_ni_unidad_usa_la_porcion_por_defecto_del_catalogo(
     caso_de_uso, plan_repo_mock, catalogo_repo_mock, plan_con_desayuno, receta_catalogo
 ):
@@ -117,6 +118,7 @@ async def test_consulta_ambos_repositorios_con_los_identificadores_del_comando(
 # ---------------------------------------------------------------------------
 # Las tres ramas de error
 # ---------------------------------------------------------------------------
+
 
 async def test_plan_inexistente_corta_antes_de_consultar_el_catalogo(
     caso_de_uso, plan_repo_mock, catalogo_repo_mock

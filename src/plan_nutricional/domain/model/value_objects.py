@@ -19,7 +19,9 @@ class NecesidadNutricional:
             ("carbohidratos", self.carbohidratos),
         ):
             if valor < 0:
-                raise ValueError(f"El valor de '{nombre}' no puede ser negativo: {valor}.")
+                raise ValueError(
+                    f"El valor de '{nombre}' no puede ser negativo: {valor}."
+                )
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,8 @@ class Porcion:
 
     def __post_init__(self) -> None:
         if self.cantidad <= 0:
-            raise ValueError(f"La cantidad de la porción debe ser mayor que cero: {self.cantidad}.")
+            raise ValueError(
+                f"La cantidad de la porción debe ser mayor que cero: {self.cantidad}."
+            )
         if not self.unidad or not self.unidad.strip():
             raise ValueError("La unidad de la porción no puede estar vacía.")

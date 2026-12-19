@@ -17,7 +17,10 @@ from plan_nutricional.application.commands.commands import (
     NecesidadNutricionalData,
 )
 from plan_nutricional.application.use_cases.crear_plan import CrearPlanUseCase
-from plan_nutricional.domain.exceptions import AsesoramientoNoHabilitadoError, IdInvalidoError
+from plan_nutricional.domain.exceptions import (
+    AsesoramientoNoHabilitadoError,
+    IdInvalidoError,
+)
 from plan_nutricional.domain.model import EstadoPlan
 
 
@@ -99,7 +102,9 @@ async def test_crear_plan_con_recomendacion_vacia_no_persiste_nada(
     plan_repo_mock.guardar.assert_not_awaited()
 
 
-async def test_crear_plan_con_macronutriente_negativo_no_persiste_nada(plan_repo_mock, asesoramiento_repo_mock):
+async def test_crear_plan_con_macronutriente_negativo_no_persiste_nada(
+    plan_repo_mock, asesoramiento_repo_mock
+):
     # Arrange
     caso_de_uso = CrearPlanUseCase(plan_repo_mock, asesoramiento_repo_mock)
     cmd = CrearPlanCommand(
@@ -126,6 +131,7 @@ async def test_crear_plan_con_macronutriente_negativo_no_persiste_nada(plan_repo
 # I-P8: el plan es el producto de un asesoramiento contratado (R-4)
 # ---------------------------------------------------------------------------
 
+
 async def test_crear_plan_sin_asesoramiento_habilitado_lanza_error_y_no_persiste(
     plan_repo_mock, asesoramiento_repo_mock, necesidad_data
 ):
@@ -145,7 +151,9 @@ async def test_crear_plan_sin_asesoramiento_habilitado_lanza_error_y_no_persiste
     with pytest.raises(AsesoramientoNoHabilitadoError):
         await caso_de_uso.ejecutar(cmd)
 
-    asesoramiento_repo_mock.tiene_asesoramiento_habilitado.assert_awaited_once_with(paciente_id)
+    asesoramiento_repo_mock.tiene_asesoramiento_habilitado.assert_awaited_once_with(
+        paciente_id
+    )
     plan_repo_mock.guardar.assert_not_awaited()
 
 

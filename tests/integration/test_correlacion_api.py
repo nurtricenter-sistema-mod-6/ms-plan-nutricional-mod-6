@@ -7,6 +7,7 @@
 
 El middleware como ASGI puro se prueba en `tests/unit/presentation/test_correlacion_middleware.py`.
 """
+
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4
@@ -28,7 +29,9 @@ from plan_nutricional.infrastructure.persistence.plan_repository_impl import (
     PlanNutricionalRepositoryImpl,
 )
 from plan_nutricional.presentation.api.correlacion import CorrelacionDeSolicitud
-from plan_nutricional.presentation.api.exception_handlers import register_exception_handlers
+from plan_nutricional.presentation.api.exception_handlers import (
+    register_exception_handlers,
+)
 from tests.integration.test_planes_api_flujo_correcto import cuerpo_plan
 
 pytestmark = pytest.mark.integration
@@ -53,8 +56,12 @@ async def test_sin_cabecera_la_respuesta_trae_un_id_generado_valido(cliente):
     assert es_valido(respuesta.headers[CABECERA])
 
 
-@pytest.mark.parametrize("invalido", ["con espacios", "x" * 65], ids=["espacios", "mas_de_64"])
-async def test_un_id_invalido_se_reemplaza_y_la_peticion_no_se_rechaza(cliente, invalido):
+@pytest.mark.parametrize(
+    "invalido", ["con espacios", "x" * 65], ids=["espacios", "mas_de_64"]
+)
+async def test_un_id_invalido_se_reemplaza_y_la_peticion_no_se_rechaza(
+    cliente, invalido
+):
     # Act
     respuesta = await cliente.get("/planes", headers={CABECERA: invalido})
 
@@ -66,7 +73,9 @@ async def test_un_id_invalido_se_reemplaza_y_la_peticion_no_se_rechaza(cliente, 
 
 async def test_un_401_sin_token_tambien_trae_el_id(cliente):
     # Act
-    respuesta = await cliente.get("/planes", headers={"Authorization": "", CABECERA: "pedido-401"})
+    respuesta = await cliente.get(
+        "/planes", headers={"Authorization": "", CABECERA: "pedido-401"}
+    )
 
     # Assert
     assert respuesta.status_code == 401
@@ -85,7 +94,9 @@ async def test_un_404_de_path_inexistente_tambien_trae_el_id(cliente):
 async def test_un_415_cortado_por_los_limites_tambien_trae_el_id(cliente):
     # Act — LimitesDeSolicitud responde antes de llegar al endpoint
     respuesta = await cliente.post(
-        "/planes", content=b"x", headers={"Content-Type": "text/plain", CABECERA: "pedido-415"}
+        "/planes",
+        content=b"x",
+        headers={"Content-Type": "text/plain", CABECERA: "pedido-415"},
     )
 
     # Assert
@@ -106,8 +117,12 @@ async def test_un_500_de_una_excepcion_no_controlada_tambien_trae_el_id():
     transporte = ASGITransport(app=app_de_prueba, raise_app_exceptions=False)
 
     # Act
-    async with AsyncClient(transport=transporte, base_url="http://test") as cliente_de_prueba:
-        respuesta = await cliente_de_prueba.get("/falla", headers={CABECERA: "pedido-500"})
+    async with AsyncClient(
+        transport=transporte, base_url="http://test"
+    ) as cliente_de_prueba:
+        respuesta = await cliente_de_prueba.get(
+            "/falla", headers={CABECERA: "pedido-500"}
+        )
 
     # Assert
     assert respuesta.status_code == 500
@@ -117,11 +132,15 @@ async def test_un_500_de_una_excepcion_no_controlada_tambien_trae_el_id():
 
 async def _fila_de_outbox_del_paciente(fabrica_sesion, paciente_id: str) -> OutboxORM:
     async with fabrica_sesion() as session:
-        consulta = select(OutboxORM).where(OutboxORM.payload["paciente_id"].astext == paciente_id)
+        consulta = select(OutboxORM).where(
+            OutboxORM.payload["paciente_id"].astext == paciente_id
+        )
         return (await session.execute(consulta)).scalar_one()
 
 
-async def test_la_fila_de_outbox_de_una_peticion_guarda_su_correlation_id(cliente, fabrica_sesion, paciente_asesorado):
+async def test_la_fila_de_outbox_de_una_peticion_guarda_su_correlation_id(
+    cliente, fabrica_sesion, paciente_asesorado
+):
     # Arrange
     paciente_id = await paciente_asesorado()
 
@@ -136,7 +155,9 @@ async def test_la_fila_de_outbox_de_una_peticion_guarda_su_correlation_id(client
     assert fila.correlation_id == "pedido-outbox"
 
 
-async def test_la_fila_de_outbox_escrita_sin_contexto_guarda_un_correlation_id_nuevo(fabrica_sesion):
+async def test_la_fila_de_outbox_escrita_sin_contexto_guarda_un_correlation_id_nuevo(
+    fabrica_sesion,
+):
     # Arrange — el repositorio usado fuera de una petición
     plan = PlanNutricional.crear(
         paciente_id=uuid4(),

@@ -4,6 +4,7 @@ Son idénticos en todos los servicios del sistema: el cliente interpreta `codigo
 mostrar `mensaje` sin depender de qué servicio respondió. Un error de negocio tiene su
 propio código en el dominio; aquí solo están los que no pertenecen a ninguna regla.
 """
+
 from dataclasses import dataclass
 
 from pydantic.alias_generators import to_camel
@@ -17,7 +18,9 @@ class ErrorGenerico:
 
 
 ERROR_INTERNO = ErrorGenerico(
-    500, "ERROR_INTERNO", "Ocurrió un error interno. Intente nuevamente o contacte al administrador."
+    500,
+    "ERROR_INTERNO",
+    "Ocurrió un error interno. Intente nuevamente o contacte al administrador.",
 )
 SERVICIO_NO_DISPONIBLE = ErrorGenerico(
     503,
@@ -32,27 +35,41 @@ CONFLICTO_DE_CONCURRENCIA = ErrorGenerico(
     "CONFLICTO_DE_CONCURRENCIA",
     "El recurso fue modificado por otra operación. Consúltelo de nuevo e intente otra vez.",
 )
-SOLICITUD_INVALIDA = ErrorGenerico(400, "SOLICITUD_INVALIDA", "La solicitud no es válida.")
-VALOR_INVALIDO = ErrorGenerico(400, "VALOR_INVALIDO", "Un valor de la solicitud no es válido.")
+SOLICITUD_INVALIDA = ErrorGenerico(
+    400, "SOLICITUD_INVALIDA", "La solicitud no es válida."
+)
+VALOR_INVALIDO = ErrorGenerico(
+    400, "VALOR_INVALIDO", "Un valor de la solicitud no es válido."
+)
 DATO_FUERA_DE_RANGO = ErrorGenerico(
-    400, "DATO_FUERA_DE_RANGO", "Un valor de la solicitud excede la longitud o el rango permitido."
+    400,
+    "DATO_FUERA_DE_RANGO",
+    "Un valor de la solicitud excede la longitud o el rango permitido.",
 )
 SOLICITUD_DEMASIADO_GRANDE = ErrorGenerico(
     413, "SOLICITUD_DEMASIADO_GRANDE", "La solicitud supera el tamaño máximo permitido."
 )
 TIPO_DE_CONTENIDO_NO_SOPORTADO = ErrorGenerico(
-    415, "TIPO_DE_CONTENIDO_NO_SOPORTADO", "El tipo de contenido de la solicitud no está soportado."
+    415,
+    "TIPO_DE_CONTENIDO_NO_SOPORTADO",
+    "El tipo de contenido de la solicitud no está soportado.",
 )
-RECURSO_NO_ENCONTRADO = ErrorGenerico(404, "RECURSO_NO_ENCONTRADO", "El recurso solicitado no existe.")
+RECURSO_NO_ENCONTRADO = ErrorGenerico(
+    404, "RECURSO_NO_ENCONTRADO", "El recurso solicitado no existe."
+)
 METODO_NO_PERMITIDO = ErrorGenerico(
     405, "METODO_NO_PERMITIDO", "El método HTTP no está permitido en este recurso."
 )
 NO_AUTENTICADO = ErrorGenerico(
     401, "NO_AUTENTICADO", "Se requiere un token válido emitido por el API Gateway."
 )
-ACCESO_DENEGADO = ErrorGenerico(403, "ACCESO_DENEGADO", "No tiene permiso para realizar esta operación.")
+ACCESO_DENEGADO = ErrorGenerico(
+    403, "ACCESO_DENEGADO", "No tiene permiso para realizar esta operación."
+)
 DEMASIADAS_SOLICITUDES = ErrorGenerico(
-    429, "DEMASIADAS_SOLICITUDES", "Se superó el límite de solicitudes. Intente nuevamente en un minuto."
+    429,
+    "DEMASIADAS_SOLICITUDES",
+    "Se superó el límite de solicitudes. Intente nuevamente en un minuto.",
 )
 
 # Lo que responde un `HTTPException` sin código propio (ruta inexistente, 405, 413…).
@@ -84,4 +101,6 @@ def mensaje_campo_invalido(campo: str) -> str:
 
 
 def mensaje_id_invalido(campo: str) -> str:
-    return f"El identificador '{campo_en_camel_case(campo)}' no tiene un formato válido."
+    return (
+        f"El identificador '{campo_en_camel_case(campo)}' no tiene un formato válido."
+    )

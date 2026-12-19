@@ -39,7 +39,9 @@ def cuerpo_plan(paciente_id: str, duracion_dias: int = 15) -> dict:
     }
 
 
-async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente, paciente_asesorado):
+async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(
+    cliente, paciente_asesorado
+):
     """Recorre el plan de punta a punta: crearlo, poblarlo y cerrarlo.
 
     Cada paso es una petición HTTP independiente. Que el paso N vea lo que hizo
@@ -126,11 +128,15 @@ async def test_ciclo_de_vida_completo_de_un_plan_persiste_en_la_base(cliente, pa
     assert len(plan["dias"][0]["tiemposComida"]) == 1
 
 
-async def test_vaciar_un_dia_borra_sus_tiempos_de_la_base_y_conserva_el_dia(cliente, paciente_asesorado):
+async def test_vaciar_un_dia_borra_sus_tiempos_de_la_base_y_conserva_el_dia(
+    cliente, paciente_asesorado
+):
     """El DELETE del día lo vacía (D4): los tiempos de comida se borran en cascada
     por el ORM, pero el día sigue en el plan."""
     # Arrange
-    plan_id = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()["id"]
+    plan_id = (
+        await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
+    ).json()["id"]
     await cliente.post(f"/planes/{plan_id}/dias/3/tiempos", json={"tipo": "ALMUERZO"})
     await cliente.post(f"/planes/{plan_id}/dias/4/tiempos", json={"tipo": "CENA"})
 
@@ -145,9 +151,13 @@ async def test_vaciar_un_dia_borra_sus_tiempos_de_la_base_y_conserva_el_dia(clie
     assert [t["tipo"] for t in plan["dias"][3]["tiemposComida"]] == ["CENA"]
 
 
-async def test_listar_planes_activos_devuelve_solo_los_activos(cliente, paciente_asesorado):
+async def test_listar_planes_activos_devuelve_solo_los_activos(
+    cliente, paciente_asesorado
+):
     # Arrange
-    plan_activo_id = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()["id"]
+    plan_activo_id = (
+        await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
+    ).json()["id"]
     plan_finalizado_id = (
         await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
     ).json()["id"]
@@ -167,11 +177,15 @@ async def test_listar_planes_activos_devuelve_solo_los_activos(cliente, paciente
     assert plan_finalizado_id not in ids
 
 
-async def test_obtener_planes_de_un_paciente_devuelve_solo_los_suyos(cliente, paciente_asesorado):
+async def test_obtener_planes_de_un_paciente_devuelve_solo_los_suyos(
+    cliente, paciente_asesorado
+):
     # Arrange
     paciente_id = await paciente_asesorado()
     otro_paciente_id = await paciente_asesorado()
-    plan_propio_id = (await cliente.post("/planes", json=cuerpo_plan(paciente_id))).json()["id"]
+    plan_propio_id = (
+        await cliente.post("/planes", json=cuerpo_plan(paciente_id))
+    ).json()["id"]
     await cliente.post("/planes", json=cuerpo_plan(otro_paciente_id))
 
     # Act
@@ -184,7 +198,9 @@ async def test_obtener_planes_de_un_paciente_devuelve_solo_los_suyos(cliente, pa
     assert planes[0]["id"] == plan_propio_id
 
 
-async def test_consultar_los_planes_de_un_paciente_sin_planes_devuelve_lista_vacia(cliente):
+async def test_consultar_los_planes_de_un_paciente_sin_planes_devuelve_lista_vacia(
+    cliente,
+):
     # Arrange — un paciente que nunca tuvo un plan
     paciente_id = str(uuid4())
 
@@ -196,7 +212,9 @@ async def test_consultar_los_planes_de_un_paciente_sin_planes_devuelve_lista_vac
     assert respuesta.json() == []
 
 
-async def test_crear_plan_de_treinta_dias_calcula_bien_la_fecha_fin(cliente, paciente_asesorado):
+async def test_crear_plan_de_treinta_dias_calcula_bien_la_fecha_fin(
+    cliente, paciente_asesorado
+):
     # Arrange
     cuerpo = cuerpo_plan(await paciente_asesorado(), duracion_dias=30)
 
@@ -221,11 +239,14 @@ async def test_crear_plan_de_treinta_dias_calcula_bien_la_fecha_fin(cliente, pac
 PACIENTE_DE_PRUEBA_DE_AISLAMIENTO = "11111111-1111-1111-1111-111111111111"
 
 
-async def test_aislamiento_paso_1_crea_un_plan_para_un_paciente_fijo(cliente, paciente_asesorado):
+async def test_aislamiento_paso_1_crea_un_plan_para_un_paciente_fijo(
+    cliente, paciente_asesorado
+):
     """Primera mitad de la demostración del aislamiento transaccional."""
     # Act
     respuesta = await cliente.post(
-        "/planes", json=cuerpo_plan(await paciente_asesorado(PACIENTE_DE_PRUEBA_DE_AISLAMIENTO))
+        "/planes",
+        json=cuerpo_plan(await paciente_asesorado(PACIENTE_DE_PRUEBA_DE_AISLAMIENTO)),
     )
 
     # Assert — dentro de este test el plan existe y se puede consultar
@@ -247,7 +268,9 @@ async def test_aislamiento_paso_2_el_plan_del_test_anterior_ya_no_existe(cliente
     dependencia real de orden.
     """
     # Act
-    respuesta = await cliente.get(f"/planes/paciente/{PACIENTE_DE_PRUEBA_DE_AISLAMIENTO}")
+    respuesta = await cliente.get(
+        f"/planes/paciente/{PACIENTE_DE_PRUEBA_DE_AISLAMIENTO}"
+    )
 
     # Assert
     assert respuesta.status_code == 200

@@ -10,6 +10,7 @@ El provider verifica este archivo en
 Los valores concretos son solo ejemplos: los matchers (`match.*`) indican que el
 provider debe devolver **ese tipo y esa forma**, no ese valor exacto.
 """
+
 from uuid import UUID
 
 import pytest
@@ -67,7 +68,9 @@ def plan_esperado(plan_id: str, paciente_id: str) -> dict:
                                 "id": match.uuid(),
                                 "nombre": match.string("Avena con frutas"),
                                 "descripcion": match.string("Desayuno alto en fibra"),
-                                "instrucciones": match.string("Cocer la avena 5 minutos"),
+                                "instrucciones": match.string(
+                                    "Cocer la avena 5 minutos"
+                                ),
                                 "cantidad": match.regex("200.00", regex=DECIMAL),
                                 "unidad": match.string("gr"),
                             }
@@ -105,7 +108,9 @@ async def test_obtener_plan_existente_devuelve_el_plan_con_su_estructura(pact):
 
     with mock_server(pact) as servidor:
         # Act
-        plan = await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_plan(UUID(PLAN_ID))
+        plan = await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_plan(
+            UUID(PLAN_ID)
+        )
 
     # Assert
     assert plan["id"] == PLAN_ID
@@ -130,7 +135,9 @@ async def test_obtener_planes_de_un_paciente_devuelve_la_lista_de_sus_planes(pac
 
     with mock_server(pact) as servidor:
         # Act
-        planes = await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_planes_paciente(UUID(PACIENTE_ID))
+        planes = await ClientePlanes(
+            servidor.url, TOKEN_DE_EJEMPLO
+        ).obtener_planes_paciente(UUID(PACIENTE_ID))
 
     # Assert
     assert len(planes) >= 1
@@ -150,7 +157,9 @@ async def test_obtener_plan_inexistente_lanza_plan_no_encontrado(pact):
         .with_body(
             {
                 "codigo": "PLAN_NO_ENCONTRADO",
-                "mensaje": match.string("No se encontró un plan nutricional con id '...'."),
+                "mensaje": match.string(
+                    "No se encontró un plan nutricional con id '...'."
+                ),
             },
             content_type="application/json",
         )
@@ -159,4 +168,6 @@ async def test_obtener_plan_inexistente_lanza_plan_no_encontrado(pact):
     with mock_server(pact) as servidor:
         # Act / Assert
         with pytest.raises(PlanNoEncontrado):
-            await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_plan(UUID(PLAN_INEXISTENTE_ID))
+            await ClientePlanes(servidor.url, TOKEN_DE_EJEMPLO).obtener_plan(
+                UUID(PLAN_INEXISTENTE_ID)
+            )

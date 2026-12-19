@@ -18,6 +18,7 @@ cosas que solo existen durante la verificación de Pact:
 La ruta de estados corre en el mismo event loop que las peticiones de la app. Por
 eso ambas pueden compartir la conexión de asyncpg sin problemas de hilos.
 """
+
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import date
@@ -26,7 +27,12 @@ from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from plan_nutricional.domain.model import (
@@ -38,7 +44,10 @@ from plan_nutricional.domain.model import (
     RecomendacionNutricional,
     TipoTiempoComida,
 )
-from plan_nutricional.infrastructure.persistence import PlanNutricionalRepositoryImpl, get_db_session
+from plan_nutricional.infrastructure.persistence import (
+    PlanNutricionalRepositoryImpl,
+    get_db_session,
+)
 from plan_nutricional.presentation.api.main import app as app_real
 
 RUTA_ESTADOS = "/_pact/provider-states"
@@ -55,6 +64,7 @@ class CambioDeEstado(BaseModel):
 # ---------------------------------------------------------------------------
 # Handlers de provider states — uno por cada `given(...)` de los pacts
 # ---------------------------------------------------------------------------
+
 
 async def _existe_un_plan_activo(session: AsyncSession, params: dict) -> None:
     """Crea un plan ACTIVO de 15 días (I-P: los días 1..15) con un desayuno y una receta
@@ -74,7 +84,9 @@ async def _existe_un_plan_activo(session: AsyncSession, params: dict) -> None:
             carbohidratos=Decimal("250.00"),
         ),
         recomendacion=RecomendacionNutricional("Evitar azúcares refinados"),
-        dias=[PlanDia.crear(plan_id=plan_id, numero_dia=numero) for numero in range(1, 16)],
+        dias=[
+            PlanDia.crear(plan_id=plan_id, numero_dia=numero) for numero in range(1, 16)
+        ],
     )
     for numero in range(1, 16):
         plan.agregar_tiempo_comida(numero, TipoTiempoComida.DESAYUNO)
@@ -92,8 +104,12 @@ async def _existe_un_plan_activo(session: AsyncSession, params: dict) -> None:
 
 async def _no_existe_el_plan(session: AsyncSession, params: dict) -> None:
     """Garantiza la precondición en vez de suponerla."""
-    if await PlanNutricionalRepositoryImpl(session).obtener_por_id(UUID(params["plan_id"])):
-        raise RuntimeError(f"El plan {params['plan_id']} existe y el estado exige que no exista.")
+    if await PlanNutricionalRepositoryImpl(session).obtener_por_id(
+        UUID(params["plan_id"])
+    ):
+        raise RuntimeError(
+            f"El plan {params['plan_id']} existe y el estado exige que no exista."
+        )
 
 
 HANDLERS: dict[str, Callable[[AsyncSession, dict], Awaitable[None]]] = {
@@ -105,6 +121,7 @@ HANDLERS: dict[str, Callable[[AsyncSession, dict], Awaitable[None]]] = {
 # ---------------------------------------------------------------------------
 # Composición de la app de verificación
 # ---------------------------------------------------------------------------
+
 
 def crear_app_provider(url_bd: str) -> FastAPI:
     contexto: dict = {}
@@ -151,7 +168,9 @@ def crear_app_provider(url_bd: str) -> FastAPI:
 
         handler = HANDLERS.get(cambio.state)
         if handler is None:
-            raise HTTPException(status_code=400, detail=f"Provider state sin handler: '{cambio.state}'")
+            raise HTTPException(
+                status_code=400, detail=f"Provider state sin handler: '{cambio.state}'"
+            )
 
         savepoints.append(await contexto["conexion"].begin_nested())
         async with contexto["fabrica"]() as session:

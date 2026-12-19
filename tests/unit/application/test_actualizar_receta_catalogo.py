@@ -5,7 +5,9 @@ from uuid import uuid4
 
 import pytest
 
-from plan_nutricional.application.commands.commands import ActualizarRecetaCatalogoCommand
+from plan_nutricional.application.commands.commands import (
+    ActualizarRecetaCatalogoCommand,
+)
 from plan_nutricional.application.use_cases.actualizar_receta_catalogo import (
     ActualizarRecetaCatalogoUseCase,
 )
@@ -13,7 +15,9 @@ from plan_nutricional.domain.exceptions import RecetaCatalogoDuplicadaError
 from plan_nutricional.domain.exceptions import RecetaCatalogoNoEncontradaError
 
 
-def _comando(receta_id, nombre: str = "Avena integral") -> ActualizarRecetaCatalogoCommand:
+def _comando(
+    receta_id, nombre: str = "Avena integral"
+) -> ActualizarRecetaCatalogoCommand:
     return ActualizarRecetaCatalogoCommand(
         receta_catalogo_id=receta_id,
         nombre=nombre,

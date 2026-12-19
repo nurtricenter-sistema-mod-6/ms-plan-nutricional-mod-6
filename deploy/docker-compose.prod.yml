@@ -1,0 +1,114 @@
+# Despliegue de producción de ms-plan-nutricional (servidor EC2).
+# Lo usa deploy/deploy.sh; las variables salen de ~/ms-plan-nutricional/.env (lo crea deploy/setup-server.sh).
+#
+# A diferencia de ms-plan-nutricional-docker-compose.yml (desarrollo), la API no se compila aquí:
+# se descarga de Docker Hub la imagen que publicó GitHub Actions (IMAGE:TAG).
+#
+# Orden de arranque: base de datos sana → migración (alembic upgrade head, termina) → API.
+# Monitoreo: Dozzle muestra en el navegador los logs en vivo de todos los contenedores (puerto DOZZLE_PORT,
+# 8080 por defecto) con login; deploy/deploy.sh crea su usuario en ~/ms-plan-nutricional/dozzle/users.yml.
+name: ms-plan-nutricional
+
+# Todos los servicios rotan sus logs (3 archivos de 10 MB): sin esto crecen sin límite en el disco de la EC2.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  plan_nutricional_db:
+    image: postgres:15
+    container_name: plan_nutricional_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en el .env}
+      POSTGRES_DB: db_plan_nutricional
+    volumes:
+      - plan_nutricional_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d db_plan_nutricional"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    networks: [nurtricenter_net]
+
+  plan_nutricional_migrate:
+    image: ${IMAGE:-betonavarro/ms-plan-nutricional-mod-6}:${TAG:-latest}
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@plan_nutricional_db:5432/db_plan_nutricional
+      # La migración no atiende HTTP: no necesita el secreto del JWT.
+      AUTH_HABILITADA: "false"
+    depends_on:
+      plan_nutricional_db:
+        condition: service_healthy
+    logging: *logging
+    networks: [nurtricenter_net]
+
+  plan_nutricional_api:
+    image: ${IMAGE:-betonavarro/ms-plan-nutricional-mod-6}:${TAG:-latest}
+    container_name: plan_nutricional_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@plan_nutricional_db:5432/db_plan_nutricional
+      APP_ENV: production
+      SERVICIO_NOMBRE: ms-plan-nutricional
+      SERVICIO_PUERTO: 8000
+      # Vacíos = standalone. Con valor = integrado con Consul / RabbitMQ del grupo en nurtricenter_net.
+      CONSUL_URL: ${CONSUL_URL:-}
+      RABBITMQ_URL: ${RABBITMQ_URL:-}
+      AUTH_HABILITADA: ${AUTH_HABILITADA:-true}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en el .env}
+      JWT_ISSUER: ${JWT_ISSUER:-nurtricenter-gateway}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nurtricenter-api}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      plan_nutricional_db:
+        condition: service_healthy
+      plan_nutricional_migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+    networks: [nurtricenter_net]
+
+  # Monitoreo de producción: visor web de los logs de Docker (solo lectura: sin acciones ni shell).
+  dozzle:
+    image: amir20/dozzle:v11
+    container_name: plan_nutricional_dozzle
+    restart: unless-stopped
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_ENABLE_SHELL: "false"
+      DOZZLE_NO_ANALYTICS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ../dozzle:/data
+    ports:
+      - "${DOZZLE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  plan_nutricional_postgres_data:
+    name: plan_nutricional_postgres_data
+
+networks:
+  nurtricenter_net:
+    external: true
+    name: nurtricenter_net

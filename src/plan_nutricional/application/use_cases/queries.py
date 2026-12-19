@@ -19,7 +19,9 @@ class ObtenerPlanesPacienteHandler:
     def __init__(self, repo: PlanNutricionalRepository) -> None:
         self._repo = repo
 
-    async def ejecutar(self, query: ObtenerPlanesPacienteQuery) -> list[PlanNutricional]:
+    async def ejecutar(
+        self, query: ObtenerPlanesPacienteQuery
+    ) -> list[PlanNutricional]:
         return await self._repo.obtener_por_paciente(query.paciente_id)
 
 

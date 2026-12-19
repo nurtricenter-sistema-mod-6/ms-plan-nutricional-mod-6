@@ -39,9 +39,7 @@ async def test_obtener_una_plantilla_inexistente_devuelve_none_sin_lanzar_error(
     handler = ObtenerPlantillaPorIdHandler(plantilla_repo_mock)
 
     # Act
-    resultado = await handler.ejecutar(
-        ObtenerPlantillaPorIdQuery(plantilla_id=uuid4())
-    )
+    resultado = await handler.ejecutar(ObtenerPlantillaPorIdQuery(plantilla_id=uuid4()))
 
     # Assert
     assert resultado is None

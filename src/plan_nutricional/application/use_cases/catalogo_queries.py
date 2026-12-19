@@ -10,7 +10,9 @@ class ObtenerRecetaCatalogoPorIdHandler:
     def __init__(self, repo: RecetaCatalogoRepository) -> None:
         self._repo = repo
 
-    async def ejecutar(self, query: ObtenerRecetaCatalogoPorIdQuery) -> RecetaCatalogo | None:
+    async def ejecutar(
+        self, query: ObtenerRecetaCatalogoPorIdQuery
+    ) -> RecetaCatalogo | None:
         return await self._repo.obtener_por_id(query.receta_catalogo_id)
 
 

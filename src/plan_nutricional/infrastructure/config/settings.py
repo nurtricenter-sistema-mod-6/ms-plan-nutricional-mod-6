@@ -3,7 +3,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
 
     # S6 (R-8): lleva la contraseña de la base; sin valor por defecto, sin DATABASE_URL no arranca.
     database_url: str
@@ -40,7 +42,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _exigir_secreto_jwt(self) -> "Settings":
         if self.auth_habilitada and not self.jwt_secret.strip():
-            raise ValueError("Falta JWT_SECRET: el secreto del JWT no tiene valor por defecto (S6).")
+            raise ValueError(
+                "Falta JWT_SECRET: el secreto del JWT no tiene valor por defecto (S6)."
+            )
         return self
 
 

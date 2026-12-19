@@ -3,6 +3,7 @@
 Se ejecuta el context manager directamente. Los procesos se sustituyen por registros en memoria:
 no se toca broker, Consul ni base de datos.
 """
+
 import pytest
 
 from plan_nutricional.infrastructure.config import settings
@@ -46,7 +47,9 @@ async def test_lifespan_sin_broker_ni_consul_no_arranca_procesos(monkeypatch, ll
     assert llamadas == []
 
 
-async def test_lifespan_con_broker_y_consul_arranca_y_detiene_los_procesos(monkeypatch, llamadas):
+async def test_lifespan_con_broker_y_consul_arranca_y_detiene_los_procesos(
+    monkeypatch, llamadas
+):
     # Arrange
     monkeypatch.setattr(settings, "rabbitmq_url", "amqp://guest:guest@rabbitmq/")
     monkeypatch.setattr(settings, "consul_url", "http://consul:8500")
@@ -68,7 +71,9 @@ async def test_lifespan_con_broker_y_consul_arranca_y_detiene_los_procesos(monke
     ]
 
 
-async def test_lifespan_pasa_servicio_direccion_al_registro_de_consul(monkeypatch, llamadas):
+async def test_lifespan_pasa_servicio_direccion_al_registro_de_consul(
+    monkeypatch, llamadas
+):
     # Arrange
     monkeypatch.setattr(settings, "rabbitmq_url", "")
     monkeypatch.setattr(settings, "consul_url", "http://consul:8500")

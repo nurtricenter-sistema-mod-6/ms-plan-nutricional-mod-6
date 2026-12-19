@@ -35,7 +35,10 @@ from plan_nutricional.presentation.api.schemas import (
 router = APIRouter(prefix="/catalogo-recetas", tags=["catalogo-recetas"])
 
 
-async def _get_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> RecetaCatalogoRepository:
+async def _get_repo(
+    # Sonar python:S930 es un falso positivo: Depends acepta scope desde FastAPI 0.121.
+    session: AsyncSession = Depends(get_db_session, scope="function"),  # NOSONAR
+) -> RecetaCatalogoRepository:
     return RecetaCatalogoRepositoryImpl(session)
 
 
@@ -64,7 +67,9 @@ async def listar_recetas_catalogo(
     repo: RecetaCatalogoRepository = Depends(_get_repo),
 ):
     handler = ListarRecetasCatalogoHandler(repo)
-    recetas = await handler.ejecutar(ListarRecetasCatalogoQuery(solo_activas=solo_activas))
+    recetas = await handler.ejecutar(
+        ListarRecetasCatalogoQuery(solo_activas=solo_activas)
+    )
     return [receta_catalogo_to_response(r) for r in recetas]
 
 
@@ -109,7 +114,9 @@ async def activar_receta_catalogo(
 ):
     uc = CambiarEstadoRecetaCatalogoUseCase(repo)
     await uc.ejecutar(
-        CambiarEstadoRecetaCatalogoCommand(receta_catalogo_id=receta_catalogo_id, activa=True)
+        CambiarEstadoRecetaCatalogoCommand(
+            receta_catalogo_id=receta_catalogo_id, activa=True
+        )
     )
     # A5: 200 con el recurso como lo devuelve su GET.
     return receta_catalogo_to_response(await repo.obtener_por_id(receta_catalogo_id))
@@ -122,7 +129,9 @@ async def desactivar_receta_catalogo(
 ):
     uc = CambiarEstadoRecetaCatalogoUseCase(repo)
     await uc.ejecutar(
-        CambiarEstadoRecetaCatalogoCommand(receta_catalogo_id=receta_catalogo_id, activa=False)
+        CambiarEstadoRecetaCatalogoCommand(
+            receta_catalogo_id=receta_catalogo_id, activa=False
+        )
     )
     # A5: 200 con el recurso como lo devuelve su GET.
     return receta_catalogo_to_response(await repo.obtener_por_id(receta_catalogo_id))

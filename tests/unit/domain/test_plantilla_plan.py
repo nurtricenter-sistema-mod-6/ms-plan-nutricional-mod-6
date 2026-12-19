@@ -101,7 +101,9 @@ def test_agregar_receta_referencia_al_catalogo_con_su_porcion(construir_plantill
     assert receta.porcion.cantidad == Decimal("200")
 
 
-def test_agregar_receta_en_tiempo_de_comida_inexistente_lanza_error(construir_plantilla):
+def test_agregar_receta_en_tiempo_de_comida_inexistente_lanza_error(
+    construir_plantilla,
+):
     # Arrange
     plantilla = construir_plantilla()
     plantilla.agregar_dia(1)
@@ -137,7 +139,9 @@ def test_la_plantilla_no_tiene_ciclo_de_vida_y_siempre_es_editable(construir_pla
     assert [d.numero_dia for d in plantilla.dias] == [1]
 
 
-def test_agregar_receta_repetida_del_mismo_catalogo_no_esta_bloqueada(construir_plantilla):
+def test_agregar_receta_repetida_del_mismo_catalogo_no_esta_bloqueada(
+    construir_plantilla,
+):
     """Asimetría documentada: `TiempoComida` (del plan) sí impide recetas
     duplicadas, pero `PlantillaTiempoComida` no valida duplicados. Este test fija
     el comportamiento actual para que un cambio futuro sea deliberado."""
@@ -175,6 +179,7 @@ def test_la_lista_de_dias_es_una_copia_defensiva(construir_plantilla):
 # ---------------------------------------------------------------------------
 # Rehidratación desde el repositorio
 # ---------------------------------------------------------------------------
+
 
 def test_rehidratar_una_plantilla_por_constructor_conserva_su_identidad_y_sus_dias():
     """El repositorio no usa `crear`: reconstruye el agregado con `__init__`.

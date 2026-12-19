@@ -83,9 +83,7 @@ async def test_obtener_los_planes_de_un_paciente_sin_planes_devuelve_lista_vacia
     handler = ObtenerPlanesPacienteHandler(plan_repo_mock)
 
     # Act
-    resultado = await handler.ejecutar(
-        ObtenerPlanesPacienteQuery(paciente_id=uuid4())
-    )
+    resultado = await handler.ejecutar(ObtenerPlanesPacienteQuery(paciente_id=uuid4()))
 
     # Assert
     assert resultado == []

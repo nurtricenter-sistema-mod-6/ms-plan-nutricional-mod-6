@@ -35,6 +35,7 @@ FECHA_INICIO_MAXIMA = date(2099, 12, 31)
 # Aggregate Root
 # ---------------------------------------------------------------------------
 
+
 class PlanNutricional:
     """Aggregate Root de BC2 – Planificación Nutricional.
 
@@ -65,7 +66,9 @@ class PlanNutricional:
             raise IdInvalidoError("paciente_id")
         # I-P2
         if not (FECHA_INICIO_MINIMA <= fecha_inicio <= FECHA_INICIO_MAXIMA):
-            raise FechaInicioFueraDeRangoError(fecha_inicio, FECHA_INICIO_MINIMA, FECHA_INICIO_MAXIMA)
+            raise FechaInicioFueraDeRangoError(
+                fecha_inicio, FECHA_INICIO_MINIMA, FECHA_INICIO_MAXIMA
+            )
         plan_id = uuid4()
         fecha_fin = fecha_inicio + timedelta(days=duracion.dias - 1)
         instance = cls.__new__(cls)
@@ -84,7 +87,9 @@ class PlanNutricional:
             PlanDia.crear(plan_id=plan_id, numero_dia=numero)
             for numero in range(1, duracion.dias + 1)
         ]
-        instance._eventos: list[EventoDominio] = [PlanNutricionalCreado(plan_id=plan_id)]
+        instance._eventos: list[EventoDominio] = [
+            PlanNutricionalCreado(plan_id=plan_id)
+        ]
         return instance
 
     # ---------------------------------------------------------------------------
@@ -217,7 +222,9 @@ class PlanNutricional:
         self._verificar_modificable()
         dia = self._obtener_dia(numero_dia)
         tiempo = dia.obtener_tiempo_comida(tipo)
-        receta = tiempo.agregar_receta(nombre, descripcion, instrucciones, cantidad, unidad)
+        receta = tiempo.agregar_receta(
+            nombre, descripcion, instrucciones, cantidad, unidad
+        )
         self._registrar_actualizacion()
         return receta
 
@@ -245,7 +252,9 @@ class PlanNutricional:
             raise TransicionEstadoInvalidaError(self._estado, nuevo_estado)
         self._estado = nuevo_estado
         if nuevo_estado == EstadoPlan.FINALIZADO:
-            self._eventos.append(PlanNutricionalFinalizado(plan_id=self._id, fecha_fin=self._fecha_fin))
+            self._eventos.append(
+                PlanNutricionalFinalizado(plan_id=self._id, fecha_fin=self._fecha_fin)
+            )
         else:
             self._eventos.append(
                 PlanNutricionalCancelado(plan_id=self._id, cancelado_el=hoy)

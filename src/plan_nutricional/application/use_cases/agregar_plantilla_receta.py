@@ -24,7 +24,9 @@ class AgregarPlantillaRecetaUseCase:
         if plantilla is None:
             raise PlantillaNoEncontradaError(cmd.plantilla_id)
 
-        receta_catalogo = await self._catalogo_repo.obtener_por_id(cmd.receta_catalogo_id)
+        receta_catalogo = await self._catalogo_repo.obtener_por_id(
+            cmd.receta_catalogo_id
+        )
         if receta_catalogo is None:
             raise RecetaCatalogoNoEncontradaError(cmd.receta_catalogo_id)
         if not receta_catalogo.activa:

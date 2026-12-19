@@ -1,4 +1,5 @@
 """Los payloads respetan los contratos de Eventos_Integracion_NUR-TRICENTER.docx (sección 2)."""
+
 from datetime import date
 from decimal import Decimal
 
@@ -6,7 +7,9 @@ from plan_nutricional.domain.model import TipoTiempoComida
 from plan_nutricional.infrastructure.messaging.eventos_integracion import a_mensaje
 
 
-def test_plan_creado_se_publica_en_plan_nutricional_creado_con_el_contrato(construir_plan):
+def test_plan_creado_se_publica_en_plan_nutricional_creado_con_el_contrato(
+    construir_plan,
+):
     # Arrange
     plan = construir_plan()
     evento = plan.extraer_eventos()[0]
@@ -35,14 +38,21 @@ def test_plan_creado_se_publica_en_plan_nutricional_creado_con_el_contrato(const
     assert mensaje.ocurrido_en == evento.ocurrido_en
 
 
-def test_plan_actualizado_lleva_el_plan_completo_con_la_fecha_de_cada_dia(construir_plan):
+def test_plan_actualizado_lleva_el_plan_completo_con_la_fecha_de_cada_dia(
+    construir_plan,
+):
     # Arrange
     plan = construir_plan()
     plan.extraer_eventos()
     plan.agregar_tiempo_comida(3, TipoTiempoComida.DESAYUNO)
     receta = plan.agregar_receta(
-        3, TipoTiempoComida.DESAYUNO, "Avena con frutas", "d", "Cocer la avena",
-        Decimal("250"), "gr",
+        3,
+        TipoTiempoComida.DESAYUNO,
+        "Avena con frutas",
+        "d",
+        "Cocer la avena",
+        Decimal("250"),
+        "gr",
     )
 
     # Act
@@ -53,7 +63,9 @@ def test_plan_actualizado_lleva_el_plan_completo_con_la_fecha_de_cada_dia(constr
     # El plan nace con sus 15 días (I-P): los que no tienen comidas viajan vacíos.
     assert [d["numero_dia"] for d in mensaje.payload["dias"]] == list(range(1, 16))
     assert mensaje.payload["dias"][0] == {
-        "numero_dia": 1, "fecha": "2026-01-01", "tiempos_comida": []
+        "numero_dia": 1,
+        "fecha": "2026-01-01",
+        "tiempos_comida": [],
     }
     assert mensaje.payload["dias"][2:3] == [
         {

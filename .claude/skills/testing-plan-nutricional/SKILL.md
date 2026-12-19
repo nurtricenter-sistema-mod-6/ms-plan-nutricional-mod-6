@@ -54,7 +54,7 @@ Nombre: `test_<accion>_<condicion>_<resultado_esperado>`, en español.
 ```python
 def test_vaciar_dia_fuera_de_duracion_lanza_error(construir_plan):
     # Arrange
-    plan = construir_plan()          # 15 días
+    plan = construir_plan()  # 15 días
 
     # Act / Assert
     with pytest.raises(DiaFueraDeDuracionError):
@@ -126,7 +126,9 @@ async def test_agregar_un_tiempo_de_comida_valido_lo_devuelve_y_persiste_el_plan
 
     # Act
     tiempo = await caso_de_uso.ejecutar(
-        AgregarTiempoComidaCommand(plan_id=plan.id, numero_dia=1, tipo=TipoTiempoComida.DESAYUNO)
+        AgregarTiempoComidaCommand(
+            plan_id=plan.id, numero_dia=1, tipo=TipoTiempoComida.DESAYUNO
+        )
     )
 
     # Assert

@@ -1,0 +1,116 @@
+# Release (entrega continua) de ms-plan-nutricional.
+# Solo se ejecuta en push a main (el merge de un pull request). Dos jobs:
+#   build    compilación y tests; publica la imagen en Docker Hub (:latest y :<sha>)
+#   release  por SSH copia deploy/ al servidor EC2, ejecuta deploy/deploy.sh <sha> <imagen>
+#            (migración + API + Dozzle) y deja los últimos logs de la API en el resumen del run
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilación y tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar uv + Python 3.12
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Compilar las fuentes
+        run: |
+          uv run python -m compileall -q src
+          uv build
+
+      - name: Lint (ruff)
+        run: |
+          uv run ruff format --check .
+          uv run ruff check . --output-format=github
+
+      - name: Pruebas unitarias + cobertura
+        run: uv run pytest tests/unit --cov --cov-report=term
+
+      - name: Preparar Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login en Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Compilar y publicar la imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/ms-plan-nutricional-mod-6:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/ms-plan-nutricional-mod-6:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    name: Release en EC2 (SSH + Docker)
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-produccion
+      cancel-in-progress: false
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      APP_DIR: ms-plan-nutricional # relativo al HOME del usuario SSH (lo crea deploy/setup-server.sh)
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/ms-plan-nutricional-mod-6
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar la clave SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copiar los archivos de despliegue al servidor
+        run: |
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" "mkdir -p $APP_DIR/deploy"
+          scp -i ~/.ssh/deploy_key deploy/docker-compose.prod.yml deploy/deploy.sh deploy/logs.sh \
+            "$SSH_USER@$SSH_HOST:$APP_DIR/deploy/"
+
+      - name: Ejecutar el script de despliegue
+        run: |
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" \
+            "bash $APP_DIR/deploy/deploy.sh '${{ github.sha }}' '$IMAGE'"
+
+      - name: Monitoreo post-release
+        run: |
+          {
+            echo "## Monitoreo de producción"
+            echo
+            echo "- API: http://$SSH_HOST:8000/health"
+            echo "- Logs en vivo (Dozzle): http://$SSH_HOST:8080 (usuario \`admin\`; la contraseña está en DOZZLE_PASSWORD del .env del servidor)"
+            echo
+            echo "### Últimos logs de la API"
+            echo '```'
+            ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" \
+              "bash $APP_DIR/deploy/logs.sh plan_nutricional_api --tail=30 --no-color"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

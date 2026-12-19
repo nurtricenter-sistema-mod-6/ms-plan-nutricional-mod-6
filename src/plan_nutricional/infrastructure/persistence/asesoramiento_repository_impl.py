@@ -4,7 +4,9 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plan_nutricional.domain.repositories import AsesoramientoRepository
-from plan_nutricional.infrastructure.persistence.orm_models import AsesoramientoHabilitadoORM
+from plan_nutricional.infrastructure.persistence.orm_models import (
+    AsesoramientoHabilitadoORM,
+)
 
 
 class AsesoramientoRepositoryImpl(AsesoramientoRepository):

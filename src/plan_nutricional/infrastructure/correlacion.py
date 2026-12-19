@@ -9,6 +9,7 @@
 
 `ContextVar` en lugar de un global: cada petición y cada mensaje corren en su propia tarea.
 """
+
 import logging
 import re
 from collections.abc import Iterator
@@ -66,5 +67,7 @@ def configurar_logging(nivel: str | int) -> None:
     """
     logging.basicConfig(level=nivel, format=FORMATO_DE_LOG)
     for handler in logging.getLogger().handlers:
-        if not any(isinstance(filtro, FiltroDeCorrelacion) for filtro in handler.filters):
+        if not any(
+            isinstance(filtro, FiltroDeCorrelacion) for filtro in handler.filters
+        ):
             handler.addFilter(FiltroDeCorrelacion())

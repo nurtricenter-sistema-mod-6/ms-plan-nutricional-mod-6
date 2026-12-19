@@ -1,4 +1,5 @@
 """Registro en Consul. Las llamadas HTTP se responden con httpx.MockTransport: no hay red ni Consul real."""
+
 import asyncio
 import json
 import socket
@@ -8,7 +9,9 @@ import httpx
 from plan_nutricional.infrastructure.discovery.consul import RegistroConsul
 
 
-def _registro(manejador, direccion: str | None = None) -> tuple[RegistroConsul, list[httpx.Request]]:
+def _registro(
+    manejador, direccion: str | None = None
+) -> tuple[RegistroConsul, list[httpx.Request]]:
     recibidas: list[httpx.Request] = []
 
     def _transport(request: httpx.Request) -> httpx.Response:
@@ -16,8 +19,12 @@ def _registro(manejador, direccion: str | None = None) -> tuple[RegistroConsul, 
         return manejador(request)
 
     registro = RegistroConsul(
-        "http://consul:8500/", "ms-plan-nutricional", 8000,
-        transport=httpx.MockTransport(_transport), reintento_segundos=0, direccion=direccion,
+        "http://consul:8500/",
+        "ms-plan-nutricional",
+        8000,
+        transport=httpx.MockTransport(_transport),
+        reintento_segundos=0,
+        direccion=direccion,
     )
     return registro, recibidas
 
@@ -37,7 +44,11 @@ class _AgenteConsul:
 
 
 def _registros(recibidas: list[httpx.Request]) -> list[httpx.Request]:
-    return [r for r in recibidas if r.method == "PUT" and r.url.path == "/v1/agent/service/register"]
+    return [
+        r
+        for r in recibidas
+        if r.method == "PUT" and r.url.path == "/v1/agent/service/register"
+    ]
 
 
 async def _hasta(condicion, limite_segundos: float = 3.0) -> bool:
@@ -75,7 +86,9 @@ async def test_registrar_hace_put_al_agente_de_consul_con_la_definicion():
 
     # Assert
     assert len(_registros(recibidas)) == 1
-    assert _registros(recibidas)[0].url == "http://consul:8500/v1/agent/service/register"
+    assert (
+        _registros(recibidas)[0].url == "http://consul:8500/v1/agent/service/register"
+    )
 
 
 async def test_registrar_reintenta_mientras_consul_no_esta_disponible():

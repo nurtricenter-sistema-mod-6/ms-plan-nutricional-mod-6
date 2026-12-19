@@ -65,7 +65,9 @@ class RecetaCatalogoRepositoryImpl(RecetaCatalogoRepository):
         rows = result.scalars().all()
         return [_receta_catalogo_from_orm(r) for r in rows]
 
-    async def existe_con_nombre(self, nombre: str, excluir_id: UUID | None = None) -> bool:
+    async def existe_con_nombre(
+        self, nombre: str, excluir_id: UUID | None = None
+    ) -> bool:
         stmt = select(RecetaCatalogoORM.id).where(RecetaCatalogoORM.nombre == nombre)
         if excluir_id is not None:
             stmt = stmt.where(RecetaCatalogoORM.id != excluir_id)
