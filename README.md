@@ -1,4 +1,4 @@
-# ms-plan-nutricional — BC2 Planificación Nutricional
+# ms-plan-nutricional — BC2 Planificación Nutricional proyecto final modulo CI/CD
 
 **Sistema:** NUR-TRICENTER — Sistema Integral de Gestión Nutricional  
 **Responsable:** Luis Humberto Navarro Ribeiro  
