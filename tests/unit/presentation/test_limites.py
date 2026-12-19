@@ -4,6 +4,7 @@ Es ASGI puro: se invoca con un `scope`, un `receive` y un `send` hechos a mano, 
 cliente HTTP ni base de datos. Que la app real lo tenga instalado lo cubre
 `tests/integration/test_errores_y_seguridad.py`.
 """
+
 import json
 
 import pytest
@@ -58,27 +59,35 @@ async def _ejecutar(cabeceras: dict[str, str], *partes: bytes):
     async def send(mensaje):
         enviados.append(mensaje)
 
-    await LimitesDeSolicitud(app, max_bytes=MAX_BYTES)(_scope(cabeceras), _receive(*partes), send)
+    await LimitesDeSolicitud(app, max_bytes=MAX_BYTES)(
+        _scope(cabeceras), _receive(*partes), send
+    )
     return app, enviados
 
 
 def _status_y_cuerpo(enviados: list[dict]) -> tuple[int, dict]:
     inicio = next(m for m in enviados if m["type"] == "http.response.start")
-    cuerpo = b"".join(m.get("body", b"") for m in enviados if m["type"] == "http.response.body")
+    cuerpo = b"".join(
+        m.get("body", b"") for m in enviados if m["type"] == "http.response.body"
+    )
     return inicio["status"], json.loads(cuerpo)
 
 
 async def test_un_content_length_mayor_que_el_maximo_responde_413_sin_llamar_a_la_app():
     # Act
     app, enviados = await _ejecutar(
-        {"Content-Type": "application/json", "Content-Length": str(MAX_BYTES + 1)}, b"x" * 11
+        {"Content-Type": "application/json", "Content-Length": str(MAX_BYTES + 1)},
+        b"x" * 11,
     )
 
     # Assert
     assert not app.llamada
     assert _status_y_cuerpo(enviados) == (
         413,
-        {"codigo": "SOLICITUD_DEMASIADO_GRANDE", "mensaje": "La solicitud supera el tamaño máximo permitido."},
+        {
+            "codigo": "SOLICITUD_DEMASIADO_GRANDE",
+            "mensaje": "La solicitud supera el tamaño máximo permitido.",
+        },
     )
 
 
@@ -96,15 +105,26 @@ async def test_un_cuerpo_que_no_es_json_responde_415_sin_llamar_a_la_app(tipo):
     assert not app.llamada
     assert _status_y_cuerpo(enviados) == (
         415,
-        {"codigo": "TIPO_DE_CONTENIDO_NO_SOPORTADO",
-         "mensaje": "El tipo de contenido de la solicitud no está soportado."},
+        {
+            "codigo": "TIPO_DE_CONTENIDO_NO_SOPORTADO",
+            "mensaje": "El tipo de contenido de la solicitud no está soportado.",
+        },
     )
 
 
-@pytest.mark.parametrize("tipo", ["application/json", "application/json; charset=utf-8", "application/merge-patch+json"])
+@pytest.mark.parametrize(
+    "tipo",
+    [
+        "application/json",
+        "application/json; charset=utf-8",
+        "application/merge-patch+json",
+    ],
+)
 async def test_un_cuerpo_json_dentro_del_maximo_llega_entero_a_la_app(tipo):
     # Act
-    app, enviados = await _ejecutar({"Content-Type": tipo, "Content-Length": "2"}, b"{}")
+    app, enviados = await _ejecutar(
+        {"Content-Type": tipo, "Content-Length": "2"}, b"{}"
+    )
 
     # Assert
     assert app.llamada
@@ -124,7 +144,9 @@ async def test_un_cuerpo_por_partes_que_supera_el_maximo_corta_con_413_al_leerlo
     # Act / Assert — sin Content-Length el límite se aplica a lo que la app va leyendo
     with pytest.raises(HTTPException) as error:
         await _ejecutar(
-            {"Content-Type": "application/json", "Transfer-Encoding": "chunked"}, b"x" * 6, b"x" * 6
+            {"Content-Type": "application/json", "Transfer-Encoding": "chunked"},
+            b"x" * 6,
+            b"x" * 6,
         )
 
     assert error.value.status_code == 413
@@ -138,7 +160,9 @@ async def test_un_scope_que_no_es_http_pasa_sin_revisarse():
         raise AssertionError("no debe responder")
 
     # Act
-    await LimitesDeSolicitud(app, max_bytes=MAX_BYTES)(_scope({}, tipo="lifespan"), _receive(b""), send)
+    await LimitesDeSolicitud(app, max_bytes=MAX_BYTES)(
+        _scope({}, tipo="lifespan"), _receive(b""), send
+    )
 
     # Assert
     assert app.llamada

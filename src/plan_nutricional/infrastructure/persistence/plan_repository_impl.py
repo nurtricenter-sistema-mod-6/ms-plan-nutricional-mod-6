@@ -39,6 +39,7 @@ _EAGER = [
 # ORM -> Domain
 # ---------------------------------------------------------------------------
 
+
 def _receta_from_orm(row: RecetaORM) -> Receta:
     return Receta(
         id=row.id,
@@ -46,7 +47,9 @@ def _receta_from_orm(row: RecetaORM) -> Receta:
         nombre=row.nombre,
         descripcion=row.descripcion,
         instrucciones=row.instrucciones,
-        porcion=Porcion(cantidad=Decimal(str(row.porcion_cantidad)), unidad=row.porcion_unidad),
+        porcion=Porcion(
+            cantidad=Decimal(str(row.porcion_cantidad)), unidad=row.porcion_unidad
+        ),
     )
 
 
@@ -93,6 +96,7 @@ def _plan_from_orm(row: PlanNutricionalORM) -> PlanNutricional:
 # Domain -> ORM
 # ---------------------------------------------------------------------------
 
+
 def _receta_to_orm(receta: Receta) -> RecetaORM:
     return RecetaORM(
         id=receta.id,
@@ -106,7 +110,9 @@ def _receta_to_orm(receta: Receta) -> RecetaORM:
 
 
 def _tiempo_comida_to_orm(tiempo: TiempoComida) -> TiempoComidaORM:
-    orm = TiempoComidaORM(id=tiempo.id, plan_dia_id=tiempo.plan_dia_id, tipo=tiempo.tipo.value)
+    orm = TiempoComidaORM(
+        id=tiempo.id, plan_dia_id=tiempo.plan_dia_id, tipo=tiempo.tipo.value
+    )
     orm.recetas = [_receta_to_orm(r) for r in tiempo.recetas]
     return orm
 
@@ -192,7 +198,9 @@ class PlanNutricionalRepositoryImpl(PlanNutricionalRepository):
                 dia_orm.tiempos_comida.remove(tiempo_orm)
 
         for tiempo in dia.tiempos_comida:
-            tiempo_orm = next((t for t in dia_orm.tiempos_comida if t.id == tiempo.id), None)
+            tiempo_orm = next(
+                (t for t in dia_orm.tiempos_comida if t.id == tiempo.id), None
+            )
             if tiempo_orm is None:
                 dia_orm.tiempos_comida.append(_tiempo_comida_to_orm(tiempo))
             else:
@@ -205,7 +213,9 @@ class PlanNutricionalRepositoryImpl(PlanNutricionalRepository):
                 tiempo_orm.recetas.remove(receta_orm)
 
         for receta in tiempo.recetas:
-            receta_orm = next((r for r in tiempo_orm.recetas if r.id == receta.id), None)
+            receta_orm = next(
+                (r for r in tiempo_orm.recetas if r.id == receta.id), None
+            )
             if receta_orm is None:
                 tiempo_orm.recetas.append(_receta_to_orm(receta))
             else:

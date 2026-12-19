@@ -1,4 +1,6 @@
-from plan_nutricional.application.commands.commands import EliminarPlantillaRecetaCommand
+from plan_nutricional.application.commands.commands import (
+    EliminarPlantillaRecetaCommand,
+)
 from plan_nutricional.domain.exceptions import PlantillaNoEncontradaError
 from plan_nutricional.domain.repositories import PlantillaPlanRepository
 

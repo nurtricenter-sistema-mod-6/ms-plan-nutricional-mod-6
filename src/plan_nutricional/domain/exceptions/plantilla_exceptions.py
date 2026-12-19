@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from plan_nutricional.domain.exceptions.plan_exceptions import PlanNutricionalDomainError
+from plan_nutricional.domain.exceptions.plan_exceptions import (
+    PlanNutricionalDomainError,
+)
 
 from typing import TYPE_CHECKING
 

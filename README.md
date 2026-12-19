@@ -6,6 +6,9 @@
 **Diseño del servicio:** [`docs/DESIGN.md`](docs/DESIGN.md) · **Pruebas:** [`tests/README.md`](tests/README.md)  
 **Repositorio:** https://github.com/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6
 
+[![Build](https://github.com/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6/actions/workflows/build.yml/badge.svg)](https://github.com/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6/actions/workflows/build.yml)
+[![Release](https://github.com/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6/actions/workflows/release.yml/badge.svg)](https://github.com/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6/actions/workflows/release.yml)
+
 Microservicio desarrollado aplicando **Domain Driven Design (DDD)**, **Arquitectura Limpia (Clean Architecture)**
 y **CQRS**, con separación estricta de comandos (escritura) y consultas (lectura). Expone una **API REST**
 (FastAPI) que da acceso a todas sus funcionalidades. No incluye frontend, según lo permitido por el enunciado.
@@ -131,17 +134,25 @@ uv run pytest tests/unit -q          # unitarias, sin base
 uv run pytest -q                     # suite completa: integración contra PostgreSQL migrado (TEST_DATABASE_URL o DATABASE_URL)
 ```
 
-**5. CI/CD (GitHub Actions + AWS EC2).** `.github/workflows/ci.yml` tiene tres jobs:
+**5. CI/CD (Husky + GitHub Actions + AWS EC2 + Dozzle).** El ciclo completo:
 
-| Job | Cuándo | Qué hace |
-|---|---|---|
-| `build` | push y PR a `main`/`develop` | `uv sync --locked` → `compileall` → `ruff check` → `pytest tests/unit --cov` → SonarCloud |
-| `docker` | push a `main` | Compila la imagen y la publica en Docker Hub (`ms-plan-nutricional-mod-6:latest` y `:<sha>`) |
-| `deploy` | después de `docker` | Por SSH copia `deploy/` a la EC2 y ejecuta `deploy/deploy.sh <sha> <imagen>` |
+| Etapa | Dónde | Cuándo | Qué hace |
+|---|---|---|---|
+| Pre-commit | `.husky/pre-commit` + `package.json` | cada `git commit` | `ruff format` + `ruff check --fix` sobre los `*.py` en staging y `pytest tests/unit`; si un test falla, no hay commit |
+| Build | `.github/workflows/build.yml` | pull request a `main`/`develop` (abierto, commits nuevos, reabierto o review solicitado) | `uv sync --locked` → compilación (`compileall` + `uv build`) → `ruff format --check` + `ruff check` → `pytest tests/unit --cov` → SonarCloud con cobertura |
+| Release, job `build` | `.github/workflows/release.yml` | push a `main` (merge de un PR) | Compilación y tests; publica la imagen en Docker Hub (`ms-plan-nutricional-mod-6:latest` y `:<sha>`) |
+| Release, job `release` | `release.yml` (`needs: build`) | después de `build` | Por SSH copia `deploy/` a la EC2, ejecuta `deploy/deploy.sh <sha> <imagen>` y deja los últimos logs de la API en el resumen del run |
+| Monitoreo | Dozzle en la EC2 | siempre | Logs en vivo de todos los contenedores en `http://<IP>:8080` (usuario `admin`) |
+
+Las ramas `main` y `develop` están protegidas con un ruleset de GitHub: no admiten push directo, exigen un pull
+request con el check de **Build** en verde y bloquean el force push y el borrado.
 
 `deploy.sh` descarga la imagen y levanta `deploy/docker-compose.prod.yml`: PostgreSQL → migración
-(`alembic upgrade head`) → API, y espera a que `/health` responda. El servidor se prepara una sola vez con
-`deploy/setup-server.sh` (Docker, swap de 1 GB, `~/ms-plan-nutricional/.env` y la red `nurtricenter_net`):
+(`alembic upgrade head`) → API + Dozzle, y espera a que `/health` de la API y `/healthcheck` de Dozzle respondan.
+La primera vez crea el usuario `admin` de Dozzle con una contraseña aleatoria que guarda en `DOZZLE_PASSWORD`
+del `.env` del servidor (`grep DOZZLE_PASSWORD ~/ms-plan-nutricional/.env`). Todos los contenedores rotan sus
+logs (3 archivos de 10 MB). El servidor se prepara una sola vez con `deploy/setup-server.sh` (Docker, swap de
+1 GB, `~/ms-plan-nutricional/.env` y la red `nurtricenter_net`):
 
 ```bash
 scp -i clave.pem deploy/setup-server.sh ubuntu@<IP>:~
@@ -151,7 +162,8 @@ ssh -i clave.pem ubuntu@<IP> 'bash setup-server.sh'
 Secrets del repositorio: `SONAR_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SSH_HOST`, `SSH_USER` (`ubuntu`) y
 `SSH_PRIVATE_KEY` (contenido del `.pem`). Los secretos de la aplicación (`POSTGRES_PASSWORD`, `JWT_SECRET`) viven
 solo en el `.env` del servidor. Sin Elastic IP, la IP pública cambia al reiniciar la instancia: hay que actualizar
-`SSH_HOST`. Logs en el servidor: `docker logs -f plan_nutricional_api`.
+`SSH_HOST`. El Security Group de la EC2 debe abrir el puerto de la API (8000) y el de Dozzle (8080). Logs en el
+servidor desde la terminal: `bash ~/ms-plan-nutricional/deploy/logs.sh [servicio]`.
 
 **Comandos útiles**
 
@@ -190,9 +202,9 @@ Cómo se montan, qué cubre cada capa y por qué la cobertura unitaria y la comp
 **Postman.** El servicio no tiene colección propia: el flujo contra el sistema levantado lo prueba la colección
 común `NUR-TRICENTER-Defensa` del repositorio `ms-api-gateway`, a través del gateway.
 
-**Calidad.** Cada `git commit` pasa Ruff por Husky + lint-staged (`npm install` una vez tras clonar), y
-cada push o PR a `main`/`develop` corre el CI en GitHub Actions con el mismo linter, las pruebas unitarias con
-cobertura y el escaneo de SonarCloud (ver «CI/CD» arriba). Detalle y
+**Calidad.** Cada `git commit` formatea y revisa con Ruff y corre las pruebas unitarias por Husky + lint-staged
+(`npm install` una vez tras clonar), y cada pull request a `main`/`develop` corre el Build en GitHub Actions con
+el mismo formato y linter, las pruebas unitarias con cobertura y el escaneo de SonarCloud (ver «CI/CD» arriba). Detalle y
 diagnóstico: `CLAUDE.md` («CI y calidad») y la skill `.claude/skills/ci-quality-plan-nutricional/SKILL.md`.
 
 ---

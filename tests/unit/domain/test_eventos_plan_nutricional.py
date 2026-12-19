@@ -1,4 +1,5 @@
 """Eventos de dominio que anota PlanNutricional y que el repositorio pasa al outbox."""
+
 from datetime import date
 from decimal import Decimal
 
@@ -53,8 +54,13 @@ def test_varios_cambios_de_estructura_anotan_un_solo_plan_actualizado(construir_
     # Act
     plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
     plan.agregar_receta(
-        1, TipoTiempoComida.DESAYUNO, "Avena", "Avena con fruta", "Cocer 5 minutos",
-        Decimal("250"), "gr",
+        1,
+        TipoTiempoComida.DESAYUNO,
+        "Avena",
+        "Avena con fruta",
+        "Cocer 5 minutos",
+        Decimal("250"),
+        "gr",
     )
 
     # Assert

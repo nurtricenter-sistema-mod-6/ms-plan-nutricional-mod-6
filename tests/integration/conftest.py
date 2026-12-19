@@ -51,6 +51,7 @@ from plan_nutricional.presentation.api.main import app
 # Tokens (los firma la misma configuración que valida la app)
 # ---------------------------------------------------------------------------
 
+
 def emitir_token(rol: str = "admin", **claims) -> str:
     """JWT válido como el que emite el api-gateway; `claims` agrega o reemplaza campos."""
     payload = {
@@ -70,6 +71,7 @@ def cabecera(token: str) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 # Disponibilidad de la base (se comprueba una sola vez por sesión de pytest)
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture(scope="session")
 def url_bd() -> str:
@@ -119,6 +121,7 @@ def comprobar_bd(url_bd: str) -> str:
 # ---------------------------------------------------------------------------
 # Motor y cliente HTTP (uno por test)
 # ---------------------------------------------------------------------------
+
 
 @pytest_asyncio.fixture
 async def motor_test(comprobar_bd: str):
@@ -226,6 +229,7 @@ async def cliente(fabrica_sesion) -> AsyncGenerator[AsyncClient, None]:
 # ---------------------------------------------------------------------------
 # Precondición de I-P8: el paciente tiene un ASESORAMIENTO contratado (R-4)
 # ---------------------------------------------------------------------------
+
 
 @pytest_asyncio.fixture
 async def paciente_asesorado(fabrica_sesion):

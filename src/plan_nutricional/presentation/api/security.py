@@ -10,6 +10,7 @@ paciente; un recurso de otro paciente, o un token de paciente sin ese claim, res
 D2.1: todo 401 y todo 403 llevan el mensaje fijo del catálogo común; el motivo concreto
 solo va al log, para no revelar si el token, el rol o el recurso fueron el problema.
 """
+
 import logging
 from collections.abc import Callable, Iterable
 from typing import Annotated
@@ -43,7 +44,9 @@ def _no_autorizado(motivo: str) -> ErrorHttp:
 def _acceso_denegado(motivo: str) -> ErrorHttp:
     logger.info("403: %s", motivo)
     return ErrorHttp(
-        status.HTTP_403_FORBIDDEN, genericos.ACCESO_DENEGADO.codigo, genericos.ACCESO_DENEGADO.mensaje
+        status.HTTP_403_FORBIDDEN,
+        genericos.ACCESO_DENEGADO.codigo,
+        genericos.ACCESO_DENEGADO.mensaje,
     )
 
 
@@ -80,7 +83,9 @@ def proteger(lectura: Iterable[str], escritura: Iterable[str]) -> Callable:
         if credenciales is None:
             raise _no_autorizado("Falta el header Authorization: Bearer <token>")
         payload = validar_token(credenciales.credentials)
-        permitidos = roles_lectura if request.method in _METODOS_LECTURA else roles_escritura
+        permitidos = (
+            roles_lectura if request.method in _METODOS_LECTURA else roles_escritura
+        )
         rol = payload.get("rol")
         # Como en ms-catering, S8: un claim `rol` que no es texto (lista, objeto) no es
         # ningún rol → 403, también si la lista trae un rol permitido.
@@ -110,7 +115,9 @@ def paciente_del_token(usuario: dict | None) -> UUID | None:
     try:
         return UUID(valor)
     except ValueError:
-        raise _acceso_denegado("El claim 'paciente_id' del token no es un identificador válido")
+        raise _acceso_denegado(
+            "El claim 'paciente_id' del token no es un identificador válido"
+        )
 
 
 def verificar_pertenencia(usuario: dict | None, paciente_id_del_recurso: UUID) -> None:

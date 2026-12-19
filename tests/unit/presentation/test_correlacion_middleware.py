@@ -3,6 +3,7 @@
 Que la app real lo tenga instalado (y que también los errores traigan la cabecera) lo cubre
 `tests/integration/test_correlacion_api.py`.
 """
+
 from plan_nutricional.infrastructure.correlacion import actual, es_valido
 from plan_nutricional.presentation.api.correlacion import CorrelacionDeSolicitud
 
@@ -18,7 +19,13 @@ class _AppQueResponde:
     async def __call__(self, scope, receive, send) -> None:
         self.id_en_contexto = actual()
         self.scope = scope
-        await send({"type": "http.response.start", "status": 200, "headers": list(self._cabeceras)})
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": list(self._cabeceras),
+            }
+        )
         await send({"type": "http.response.body", "body": b"{}"})
 
 
@@ -27,11 +34,15 @@ def _scope(cabeceras: dict[str, str] | None = None, tipo: str = "http") -> dict:
         "type": tipo,
         "method": "GET",
         "path": "/planes",
-        "headers": [(k.lower().encode(), v.encode()) for k, v in (cabeceras or {}).items()],
+        "headers": [
+            (k.lower().encode(), v.encode()) for k, v in (cabeceras or {}).items()
+        ],
     }
 
 
-async def _invocar(scope: dict, app: _AppQueResponde | None = None) -> tuple[_AppQueResponde, dict]:
+async def _invocar(
+    scope: dict, app: _AppQueResponde | None = None
+) -> tuple[_AppQueResponde, dict]:
     app = app or _AppQueResponde()
     enviados: list[dict] = []
 
@@ -83,13 +94,18 @@ async def test_id_invalido_se_reemplaza_por_uno_nuevo():
 
 async def test_una_cabecera_que_ya_traia_la_respuesta_se_reemplaza_sin_duplicarla():
     # Arrange
-    app = _AppQueResponde([(b"x-correlation-id", b"otro"), (b"content-type", b"application/json")])
+    app = _AppQueResponde(
+        [(b"x-correlation-id", b"otro"), (b"content-type", b"application/json")]
+    )
 
     # Act
     _, cabeceras = await _invocar(_scope({"X-Correlation-Id": "pedido-42"}), app)
 
     # Assert
-    assert cabeceras == {"x-correlation-id": "pedido-42", "content-type": "application/json"}
+    assert cabeceras == {
+        "x-correlation-id": "pedido-42",
+        "content-type": "application/json",
+    }
 
 
 async def test_el_id_queda_en_el_estado_de_la_solicitud():

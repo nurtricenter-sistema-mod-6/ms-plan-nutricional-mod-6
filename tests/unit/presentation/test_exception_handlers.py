@@ -23,7 +23,13 @@ import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, InterfaceError, OperationalError
+from sqlalchemy.exc import (
+    DataError,
+    DBAPIError,
+    IntegrityError,
+    InterfaceError,
+    OperationalError,
+)
 from sqlalchemy.exc import TimeoutError as TimeoutDelPool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
@@ -108,7 +114,11 @@ CASOS = [
     ),
     (RecetaDuplicadaError("Avena con frutas"), 409, "RECETA_DUPLICADA"),
     (RecetaCatalogoInactivaError(uuid4()), 409, "RECETA_CATALOGO_INACTIVA"),
-    (RecetaCatalogoDuplicadaError("Avena con frutas"), 409, "RECETA_CATALOGO_DUPLICADA"),
+    (
+        RecetaCatalogoDuplicadaError("Avena con frutas"),
+        409,
+        "RECETA_CATALOGO_DUPLICADA",
+    ),
     (PlantillaDuplicadaError("Hipocalórica"), 409, "PLANTILLA_DUPLICADA"),
     (PlantillaDiaDuplicadoError(1), 409, "PLANTILLA_DIA_DUPLICADO"),
     (
@@ -119,7 +129,9 @@ CASOS = [
     # 400 — la petición viola una regla de negocio (D2: nunca 422)
     (DiaFueraDeDuracionError(99, 15), 400, "DIA_FUERA_DE_DURACION"),
     (
-        FechaInicioFueraDeRangoError(date(9999, 12, 31), date(2000, 1, 1), date(2099, 12, 31)),
+        FechaInicioFueraDeRangoError(
+            date(9999, 12, 31), date(2000, 1, 1), date(2099, 12, 31)
+        ),
         400,
         "FECHA_INICIO_FUERA_DE_RANGO",
     ),
@@ -208,8 +220,7 @@ def test_toda_excepcion_de_dominio_declarada_tiene_un_manejador_registrado(
 
     # Assert
     assert declaradas <= registradas, (
-        "Sin manejador HTTP: "
-        f"{sorted(e.__name__ for e in declaradas - registradas)}"
+        f"Sin manejador HTTP: {sorted(e.__name__ for e in declaradas - registradas)}"
     )
 
 
@@ -232,6 +243,7 @@ def test_los_casos_probados_cubren_todas_las_excepciones_de_dominio(
 # Pipeline completo sobre la app real (mismas pruebas que ms-catering)
 # ---------------------------------------------------------------------------
 
+
 def _request() -> Request:
     return Request({"type": "http", "method": "GET", "path": "/planes", "headers": []})
 
@@ -247,6 +259,7 @@ def _manejador_para(excepcion: BaseException):
 async def _responder(excepcion: BaseException) -> tuple[int, dict, dict]:
     respuesta = await _manejador_para(excepcion)(_request(), excepcion)
     return respuesta.status_code, json.loads(respuesta.body), dict(respuesta.headers)
+
 
 async def test_un_error_de_dominio_sin_entrada_en_la_tabla_responde_400():
     # Arrange
@@ -286,6 +299,7 @@ async def test_un_validation_error_de_pydantic_no_es_culpa_del_cliente_y_respond
 # Errores de la petición
 # ---------------------------------------------------------------------------
 
+
 async def test_la_validacion_de_la_peticion_responde_400_y_nunca_422():
     # Arrange
     excepcion = RequestValidationError(
@@ -314,14 +328,23 @@ async def test_la_validacion_sin_campo_usa_el_mensaje_general_de_solicitud_inval
 
     # Assert
     assert status == 400
-    assert cuerpo == {"codigo": "SOLICITUD_INVALIDA", "mensaje": "La solicitud no es válida."}
+    assert cuerpo == {
+        "codigo": "SOLICITUD_INVALIDA",
+        "mensaje": "La solicitud no es válida.",
+    }
 
 
 @pytest.mark.parametrize("origen", ["path", "query"])
 async def test_un_id_mal_formado_en_la_ruta_o_la_query_responde_400_id_invalido(origen):
     # Arrange
     excepcion = RequestValidationError(
-        [{"loc": (origen, "plan_id"), "msg": "Input should be a valid UUID", "type": "uuid_parsing"}]
+        [
+            {
+                "loc": (origen, "plan_id"),
+                "msg": "Input should be a valid UUID",
+                "type": "uuid_parsing",
+            }
+        ]
     )
 
     # Act
@@ -337,22 +360,37 @@ async def test_un_id_mal_formado_en_la_ruta_o_la_query_responde_400_id_invalido(
 
 async def test_un_value_error_de_un_value_object_responde_400_valor_invalido_sin_su_texto():
     # Act
-    status, cuerpo, _ = await _responder(ValueError("La recomendación nutricional no puede estar vacía."))
+    status, cuerpo, _ = await _responder(
+        ValueError("La recomendación nutricional no puede estar vacía.")
+    )
 
     # Assert
     assert status == 400
-    assert cuerpo == {"codigo": "VALOR_INVALIDO", "mensaje": "Un valor de la solicitud no es válido."}
+    assert cuerpo == {
+        "codigo": "VALOR_INVALIDO",
+        "mensaje": "Un valor de la solicitud no es válido.",
+    }
 
 
 @pytest.mark.parametrize(
     "excepcion",
     [
-        RequestValidationError([{"loc": ("body", "paciente_id"), "msg": "Field required", "type": "missing"}]),
+        RequestValidationError(
+            [
+                {
+                    "loc": ("body", "paciente_id"),
+                    "msg": "Field required",
+                    "type": "missing",
+                }
+            ]
+        ),
         ValueError("La dirección no puede estar vacía."),
     ],
     ids=["validacion", "valor_invalido"],
 )
-async def test_un_error_de_la_solicitud_deja_su_detalle_en_el_log_y_no_en_la_respuesta(excepcion, caplog):
+async def test_un_error_de_la_solicitud_deja_su_detalle_en_el_log_y_no_en_la_respuesta(
+    excepcion, caplog
+):
     # Arrange
     caplog.set_level("INFO")
 
@@ -368,9 +406,14 @@ async def test_un_error_de_la_solicitud_deja_su_detalle_en_el_log_y_no_en_la_res
 
 @pytest.mark.parametrize(
     ("status", "codigo"),
-    [(404, "RECURSO_NO_ENCONTRADO"), (405, "METODO_NO_PERMITIDO"), (401, "NO_AUTENTICADO"),
-     (403, "ACCESO_DENEGADO"), (413, "SOLICITUD_DEMASIADO_GRANDE"),
-     (415, "TIPO_DE_CONTENIDO_NO_SOPORTADO")],
+    [
+        (404, "RECURSO_NO_ENCONTRADO"),
+        (405, "METODO_NO_PERMITIDO"),
+        (401, "NO_AUTENTICADO"),
+        (403, "ACCESO_DENEGADO"),
+        (413, "SOLICITUD_DEMASIADO_GRANDE"),
+        (415, "TIPO_DE_CONTENIDO_NO_SOPORTADO"),
+    ],
 )
 async def test_un_http_exception_sin_codigo_usa_el_codigo_de_su_status(status, codigo):
     # Arrange — así llegan la ruta inexistente (404) y el método no permitido (405)
@@ -387,7 +430,9 @@ async def test_un_http_exception_sin_codigo_usa_el_codigo_de_su_status(status, c
 
 async def test_un_error_http_con_codigo_conserva_codigo_mensaje_y_cabeceras():
     # Arrange
-    excepcion = ErrorHttp(401, "NO_AUTENTICADO", "Token inválido", {"WWW-Authenticate": "Bearer"})
+    excepcion = ErrorHttp(
+        401, "NO_AUTENTICADO", "Token inválido", {"WWW-Authenticate": "Bearer"}
+    )
 
     # Act
     status, cuerpo, cabeceras = await _responder(excepcion)
@@ -401,6 +446,7 @@ async def test_un_error_http_con_codigo_conserva_codigo_mensaje_y_cabeceras():
 # ---------------------------------------------------------------------------
 # Base de datos: conflicto (409) o no disponible (503)
 # ---------------------------------------------------------------------------
+
 
 async def test_una_violacion_de_integridad_responde_409_conflicto_de_datos():
     # Arrange
@@ -417,7 +463,9 @@ async def test_una_violacion_de_integridad_responde_409_conflicto_de_datos():
 
 async def test_un_dato_que_la_base_rechaza_responde_400_dato_fuera_de_rango():
     # Arrange — p. ej. un texto más largo que la columna o con un carácter NUL
-    excepcion = DataError("INSERT ...", {}, Exception("value too long for type character varying(200)"))
+    excepcion = DataError(
+        "INSERT ...", {}, Exception("value too long for type character varying(200)")
+    )
 
     # Act
     status, cuerpo, _ = await _responder(excepcion)
@@ -436,35 +484,50 @@ async def test_un_dato_que_la_base_rechaza_responde_400_dato_fuera_de_rango():
         (
             RuntimeError("bug"),
             500,
-            {"codigo": "ERROR_INTERNO",
-             "mensaje": "Ocurrió un error interno. Intente nuevamente o contacte al administrador."},
+            {
+                "codigo": "ERROR_INTERNO",
+                "mensaje": "Ocurrió un error interno. Intente nuevamente o contacte al administrador.",
+            },
         ),
         (
             OSError("red inalcanzable"),
             503,
-            {"codigo": "SERVICIO_NO_DISPONIBLE",
-             "mensaje": "El servicio no está disponible en este momento. Intente nuevamente en unos segundos."},
+            {
+                "codigo": "SERVICIO_NO_DISPONIBLE",
+                "mensaje": "El servicio no está disponible en este momento. Intente nuevamente en unos segundos.",
+            },
         ),
         (
             IntegrityError("INSERT ...", {}, Exception("duplicate key value")),
             409,
-            {"codigo": "CONFLICTO_DE_DATOS", "mensaje": "La operación entra en conflicto con datos existentes."},
+            {
+                "codigo": "CONFLICTO_DE_DATOS",
+                "mensaje": "La operación entra en conflicto con datos existentes.",
+            },
         ),
         (
             StarletteHTTPException(status_code=401),
             401,
-            {"codigo": "NO_AUTENTICADO", "mensaje": "Se requiere un token válido emitido por el API Gateway."},
+            {
+                "codigo": "NO_AUTENTICADO",
+                "mensaje": "Se requiere un token válido emitido por el API Gateway.",
+            },
         ),
         (
             StarletteHTTPException(status_code=413),
             413,
-            {"codigo": "SOLICITUD_DEMASIADO_GRANDE", "mensaje": "La solicitud supera el tamaño máximo permitido."},
+            {
+                "codigo": "SOLICITUD_DEMASIADO_GRANDE",
+                "mensaje": "La solicitud supera el tamaño máximo permitido.",
+            },
         ),
         (
             StarletteHTTPException(status_code=415),
             415,
-            {"codigo": "TIPO_DE_CONTENIDO_NO_SOPORTADO",
-             "mensaje": "El tipo de contenido de la solicitud no está soportado."},
+            {
+                "codigo": "TIPO_DE_CONTENIDO_NO_SOPORTADO",
+                "mensaje": "El tipo de contenido de la solicitud no está soportado.",
+            },
         ),
     ],
     ids=["500", "503", "409", "401", "413", "415"],
@@ -485,7 +548,9 @@ async def test_los_errores_genericos_usan_el_codigo_y_mensaje_del_catalogo_comun
     [
         OperationalError("SELECT 1", {}, Exception("connection refused")),
         InterfaceError("SELECT 1", {}, Exception("connection is closed")),
-        DBAPIError("SELECT 1", {}, Exception("connection lost"), connection_invalidated=True),
+        DBAPIError(
+            "SELECT 1", {}, Exception("connection lost"), connection_invalidated=True
+        ),
         TimeoutDelPool("QueuePool limit reached"),
         ConnectionRefusedError(10061, "conexión rechazada"),
         OSError("red inalcanzable"),
@@ -541,7 +606,9 @@ class _ViolacionDeRestriccion(Exception):
     """Error de asyncpg (p. ej. `UniqueViolationError`): trae el nombre de la restricción."""
 
     def __init__(self, restriccion: str) -> None:
-        super().__init__(f'duplicate key value violates unique constraint "{restriccion}"')
+        super().__init__(
+            f'duplicate key value violates unique constraint "{restriccion}"'
+        )
         self.constraint_name = restriccion
 
 
@@ -625,7 +692,10 @@ async def test_una_violacion_de_una_restriccion_sin_codigo_de_negocio_responde_c
 
     # Assert
     assert status == 409
-    assert cuerpo == {"codigo": "CONFLICTO_DE_DATOS", "mensaje": MENSAJE_CONFLICTO_DE_DATOS}
+    assert cuerpo == {
+        "codigo": "CONFLICTO_DE_DATOS",
+        "mensaje": MENSAJE_CONFLICTO_DE_DATOS,
+    }
 
 
 async def test_un_dbapi_error_que_no_es_de_conexion_responde_500_residual():
@@ -643,6 +713,7 @@ async def test_un_dbapi_error_que_no_es_de_conexion_responde_500_residual():
 # ---------------------------------------------------------------------------
 # Residual: 500 con mensaje fijo
 # ---------------------------------------------------------------------------
+
 
 async def test_una_excepcion_inesperada_responde_500_con_mensaje_fijo_sin_detalles():
     # Arrange

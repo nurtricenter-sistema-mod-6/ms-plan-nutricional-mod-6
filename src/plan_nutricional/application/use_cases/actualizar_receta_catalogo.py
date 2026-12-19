@@ -1,4 +1,6 @@
-from plan_nutricional.application.commands.commands import ActualizarRecetaCatalogoCommand
+from plan_nutricional.application.commands.commands import (
+    ActualizarRecetaCatalogoCommand,
+)
 from plan_nutricional.domain.exceptions import (
     RecetaCatalogoDuplicadaError,
     RecetaCatalogoNoEncontradaError,

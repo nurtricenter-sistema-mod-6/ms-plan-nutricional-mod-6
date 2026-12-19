@@ -10,6 +10,7 @@ Pact lee `pacts/app-paciente-ms-plan-nutricional.json` y, para cada interacción
 La app corre sobre PostgreSQL real, dentro de una transacción que se revierte al
 apagar el servidor (ver `app_provider.py`).
 """
+
 import os
 import socket
 import threading
@@ -106,7 +107,9 @@ def test_provider_cumple_el_contrato(servidor_provider, carpeta_pacts, contrato)
     # Arrange
     archivo = carpeta_pacts / contrato
     if not archivo.exists():
-        pytest.skip(f"No existe {archivo.name}. Genéralo con: uv run pytest tests/contract/consumer")
+        pytest.skip(
+            f"No existe {archivo.name}. Genéralo con: uv run pytest tests/contract/consumer"
+        )
     admin = {"Authorization": f"Bearer {_token('admin')}"}
     assert httpx.get(f"{servidor_provider}/planes", headers=admin).status_code == 200
     paciente = _token("paciente", paciente_id=PACIENTE_DEL_CONTRATO)

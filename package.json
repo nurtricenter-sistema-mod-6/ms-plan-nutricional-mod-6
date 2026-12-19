@@ -6,7 +6,10 @@
     "prepare": "husky"
   },
   "lint-staged": {
-    "*.py": "uv run ruff check --fix"
+    "*.py": [
+      "uv run ruff format",
+      "uv run ruff check --fix"
+    ]
   },
   "devDependencies": {
     "husky": "^9.1.7",

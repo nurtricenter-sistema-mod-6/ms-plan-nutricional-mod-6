@@ -74,10 +74,19 @@ from plan_nutricional.presentation.api.security import (
 router = APIRouter(prefix="/planes", tags=["planes"])
 
 # D7: el listado global no lo ve el paciente (solo sus propios planes, por pertenencia).
-_solo_personal = [Depends(proteger(lectura=("admin", "nutricionista"), escritura=("admin", "nutricionista")))]
+_solo_personal = [
+    Depends(
+        proteger(
+            lectura=("admin", "nutricionista"), escritura=("admin", "nutricionista")
+        )
+    )
+]
 
 
-async def _get_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> PlanNutricionalRepository:
+async def _get_repo(
+    # Sonar python:S930 es un falso positivo: Depends acepta scope desde FastAPI 0.121.
+    session: AsyncSession = Depends(get_db_session, scope="function"),  # NOSONAR
+) -> PlanNutricionalRepository:
     return PlanNutricionalRepositoryImpl(session)
 
 
@@ -105,6 +114,7 @@ def _get_reloj() -> Reloj:
 
 
 # ── Planes ─────────────────────────────────────────────────────────────────────
+
 
 @router.post("", response_model=PlanResponse)
 async def crear_plan(
@@ -138,7 +148,9 @@ async def crear_plan_desde_plantilla(
     catalogo_repo: RecetaCatalogoRepository = Depends(_get_catalogo_repo),
     asesoramientos: AsesoramientoRepository = Depends(_get_asesoramiento_repo),
 ):
-    uc = CrearPlanDesdePlantillaUseCase(repo, plantilla_repo, catalogo_repo, asesoramientos)
+    uc = CrearPlanDesdePlantillaUseCase(
+        repo, plantilla_repo, catalogo_repo, asesoramientos
+    )
     cmd = CrearPlanDesdePlantillaCommand(
         plantilla_id=body.plantilla_id,
         paciente_id=body.paciente_id,
@@ -212,13 +224,16 @@ async def cambiar_estado_plan(
     reloj: Reloj = Depends(_get_reloj),
 ):
     uc = CambiarEstadoPlanUseCase(repo, reloj)
-    await uc.ejecutar(CambiarEstadoPlanCommand(plan_id=plan_id, nuevo_estado=body.nuevo_estado))
+    await uc.ejecutar(
+        CambiarEstadoPlanCommand(plan_id=plan_id, nuevo_estado=body.nuevo_estado)
+    )
     # A5: 200 con el recurso como lo devuelve su GET.
     return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
 # ── Días ───────────────────────────────────────────────────────────────────────
 # I-P: el plan nace con sus días 1..N; no se agregan. DELETE vacía el día.
+
 
 @router.delete("/{plan_id}/dias/{numero_dia}", response_model=PlanResponse)
 async def vaciar_dia(
@@ -234,6 +249,7 @@ async def vaciar_dia(
 
 # ── Tiempos de comida ──────────────────────────────────────────────────────────
 
+
 @router.post("/{plan_id}/dias/{numero_dia}/tiempos", response_model=PlanResponse)
 async def agregar_tiempo_comida(
     plan_id: UUID,
@@ -243,13 +259,17 @@ async def agregar_tiempo_comida(
 ):
     uc = AgregarTiempoComidaUseCase(repo)
     await uc.ejecutar(
-        AgregarTiempoComidaCommand(plan_id=plan_id, numero_dia=numero_dia, tipo=body.tipo)
+        AgregarTiempoComidaCommand(
+            plan_id=plan_id, numero_dia=numero_dia, tipo=body.tipo
+        )
     )
     # A5: 200 con el recurso como lo devuelve su GET.
     return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
-@router.delete("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}", response_model=PlanResponse)
+@router.delete(
+    "/{plan_id}/dias/{numero_dia}/tiempos/{tipo}", response_model=PlanResponse
+)
 async def eliminar_tiempo_comida(
     plan_id: UUID,
     numero_dia: int,
@@ -266,7 +286,10 @@ async def eliminar_tiempo_comida(
 
 # ── Recetas ────────────────────────────────────────────────────────────────────
 
-@router.post("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas", response_model=PlanResponse)
+
+@router.post(
+    "/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas", response_model=PlanResponse
+)
 async def agregar_receta(
     plan_id: UUID,
     numero_dia: int,
@@ -291,7 +314,10 @@ async def agregar_receta(
     return plan_to_response(await repo.obtener_por_id(plan_id))
 
 
-@router.delete("/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}", response_model=PlanResponse)
+@router.delete(
+    "/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}",
+    response_model=PlanResponse,
+)
 async def eliminar_receta(
     plan_id: UUID,
     numero_dia: int,
@@ -310,7 +336,9 @@ async def eliminar_receta(
 
 
 @router.post(
-    "/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/desde-catalogo", response_model=PlanResponse)
+    "/{plan_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/desde-catalogo",
+    response_model=PlanResponse,
+)
 async def agregar_receta_desde_catalogo(
     plan_id: UUID,
     numero_dia: int,

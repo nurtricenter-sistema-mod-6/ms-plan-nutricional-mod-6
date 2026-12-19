@@ -34,8 +34,8 @@ from plan_nutricional.domain.model.value_objects import (
 # Creación
 # ---------------------------------------------------------------------------
 
-class TestCrearPlan:
 
+class TestCrearPlan:
     @pytest.mark.parametrize(
         "dias_duracion, fecha_fin_esperada",
         [
@@ -67,7 +67,9 @@ class TestCrearPlan:
         assert plan.es_activo is True
 
     @pytest.mark.parametrize("dias_duracion", [15, 30])
-    def test_crear_genera_exactamente_los_dias_uno_a_n_vacios(self, construir_plan, dias_duracion):
+    def test_crear_genera_exactamente_los_dias_uno_a_n_vacios(
+        self, construir_plan, dias_duracion
+    ):
         # Arrange / Act — invariante I-P: el plan nace con sus N días
         plan = construir_plan(dias_duracion=dias_duracion)
 
@@ -89,8 +91,8 @@ class TestCrearPlan:
 # Gestión de días
 # ---------------------------------------------------------------------------
 
-class TestDiasDelPlan:
 
+class TestDiasDelPlan:
     def test_el_plan_no_expone_una_operacion_para_agregar_dias(self, construir_plan):
         # Arrange
         plan = construir_plan()
@@ -120,7 +122,9 @@ class TestDiasDelPlan:
 
         assert len(plan.dias) == dias_duracion
 
-    def test_un_dia_que_falta_en_un_plan_rehidratado_lanza_dia_no_encontrado(self, necesidad):
+    def test_un_dia_que_falta_en_un_plan_rehidratado_lanza_dia_no_encontrado(
+        self, necesidad
+    ):
         # Arrange — un plan antiguo (anterior a I-P) guardado sin el día 2
         plan_id = uuid4()
         plan = PlanNutricional(
@@ -141,8 +145,9 @@ class TestDiasDelPlan:
 
 
 class TestVaciarDia:
-
-    def test_vaciar_dia_quita_sus_tiempos_de_comida_y_conserva_el_dia(self, construir_plan):
+    def test_vaciar_dia_quita_sus_tiempos_de_comida_y_conserva_el_dia(
+        self, construir_plan
+    ):
         # Arrange
         plan = construir_plan()
         plan.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
@@ -155,7 +160,9 @@ class TestVaciarDia:
         # Assert
         assert [d.numero_dia for d in plan.dias] == list(range(1, 16))
         assert plan.dias[0].tiempos_comida == []
-        assert [t.tipo for t in plan.dias[1].tiempos_comida] == [TipoTiempoComida.ALMUERZO]
+        assert [t.tipo for t in plan.dias[1].tiempos_comida] == [
+            TipoTiempoComida.ALMUERZO
+        ]
 
     def test_vaciar_dia_fuera_de_duracion_lanza_error(self, construir_plan):
         # Arrange
@@ -204,8 +211,8 @@ class TestCopiaDefensiva:
 # Tiempos de comida y recetas (delegación en las entidades hijas)
 # ---------------------------------------------------------------------------
 
-class TestTiemposDeComida:
 
+class TestTiemposDeComida:
     def test_agregar_tiempo_comida_lo_asocia_al_dia_indicado(self, construir_plan):
         # Arrange
         plan = construir_plan()
@@ -217,7 +224,9 @@ class TestTiemposDeComida:
         assert tiempo.tipo is TipoTiempoComida.DESAYUNO
         assert plan.dias[0].tiempos_comida == [tiempo]
 
-    def test_agregar_tiempo_comida_repetido_en_el_mismo_dia_lanza_error(self, construir_plan):
+    def test_agregar_tiempo_comida_repetido_en_el_mismo_dia_lanza_error(
+        self, construir_plan
+    ):
         # Arrange
         plan = construir_plan()
         plan.agregar_tiempo_comida(1, TipoTiempoComida.CENA)
@@ -236,7 +245,6 @@ class TestTiemposDeComida:
 
 
 class TestRecetas:
-
     @pytest.fixture
     def plan_con_desayuno(self, construir_plan):
         plan = construir_plan()
@@ -313,8 +321,8 @@ class TestRecetas:
 # Recomendación
 # ---------------------------------------------------------------------------
 
-class TestModificarRecomendacion:
 
+class TestModificarRecomendacion:
     def test_modificar_recomendacion_reemplaza_el_value_object(self, construir_plan):
         # Arrange
         plan = construir_plan()
@@ -327,7 +335,9 @@ class TestModificarRecomendacion:
             texto="Aumentar consumo de fibra"
         )
 
-    def test_modificar_recomendacion_con_texto_vacio_lanza_value_error(self, construir_plan):
+    def test_modificar_recomendacion_con_texto_vacio_lanza_value_error(
+        self, construir_plan
+    ):
         # Arrange
         plan = construir_plan()
 
@@ -335,7 +345,9 @@ class TestModificarRecomendacion:
         with pytest.raises(ValueError, match="no puede estar vacía"):
             plan.modificar_recomendacion("   ")
 
-    def test_modificar_recomendacion_en_plan_no_activo_lanza_error(self, construir_plan):
+    def test_modificar_recomendacion_en_plan_no_activo_lanza_error(
+        self, construir_plan
+    ):
         # Arrange
         plan = construir_plan(estado=EstadoPlan.FINALIZADO)
 
@@ -354,15 +366,17 @@ HOY = date(2026, 3, 10)
 class TestTransicionesDeEstado:
     """Transiciones permitidas:
 
-        ACTIVO     → FINALIZADO, CANCELADO
-        FINALIZADO → (ninguna)
-        CANCELADO  → (ninguna)
+    ACTIVO     → FINALIZADO, CANCELADO
+    FINALIZADO → (ninguna)
+    CANCELADO  → (ninguna)
     """
 
     @pytest.mark.parametrize(
         "estado_destino", [EstadoPlan.FINALIZADO, EstadoPlan.CANCELADO]
     )
-    def test_desde_activo_se_puede_finalizar_o_cancelar(self, construir_plan, estado_destino):
+    def test_desde_activo_se_puede_finalizar_o_cancelar(
+        self, construir_plan, estado_destino
+    ):
         # Arrange
         plan = construir_plan()
 
@@ -421,6 +435,7 @@ class TestTransicionesDeEstado:
 # ---------------------------------------------------------------------------
 # Rehidratación desde el repositorio
 # ---------------------------------------------------------------------------
+
 
 def test_constructor_rehidrata_un_plan_con_todos_sus_datos():
     """El constructor (a diferencia de `crear`) reconstruye un plan ya existente
@@ -488,6 +503,7 @@ def test_un_plan_recien_creado_expone_todos_sus_datos_de_cabecera(necesidad):
 # Datos de entrada fuera del dominio (I-P1, I-P2)
 # ---------------------------------------------------------------------------
 
+
 def _crear(paciente_id, fecha_inicio, dias=15):
     return PlanNutricional.crear(
         paciente_id=paciente_id,
@@ -504,11 +520,16 @@ def _crear(paciente_id, fecha_inicio, dias=15):
 
 
 class TestCrearPlanConDatosFueraDelDominio:
-
-    @pytest.mark.parametrize("fecha_inicio", [date(9999, 12, 31), date(2100, 1, 1), date(1999, 12, 31)])
-    def test_una_fecha_de_inicio_fuera_del_rango_se_rechaza_con_su_codigo(self, fecha_inicio):
+    @pytest.mark.parametrize(
+        "fecha_inicio", [date(9999, 12, 31), date(2100, 1, 1), date(1999, 12, 31)]
+    )
+    def test_una_fecha_de_inicio_fuera_del_rango_se_rechaza_con_su_codigo(
+        self, fecha_inicio
+    ):
         # Arrange
-        from plan_nutricional.domain.exceptions.plan_exceptions import FechaInicioFueraDeRangoError
+        from plan_nutricional.domain.exceptions.plan_exceptions import (
+            FechaInicioFueraDeRangoError,
+        )
 
         # Act / Assert
         with pytest.raises(FechaInicioFueraDeRangoError) as error:
@@ -532,4 +553,7 @@ class TestCrearPlanConDatosFueraDelDominio:
         with pytest.raises(IdInvalidoError) as error:
             _crear(UUID(int=0), date(2026, 1, 1))
         assert error.value.codigo == "ID_INVALIDO"
-        assert str(error.value) == "El identificador 'pacienteId' no tiene un formato válido."
+        assert (
+            str(error.value)
+            == "El identificador 'pacienteId' no tiene un formato válido."
+        )

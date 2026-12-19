@@ -38,20 +38,28 @@ def archivos_de_contrato() -> list[Path]:
 
 
 def pacts() -> list[dict]:
-    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(CARPETA_PACTS.glob("*.json"))]
+    return [
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted(CARPETA_PACTS.glob("*.json"))
+    ]
 
 
 def test_hay_tests_y_pacts_que_revisar():
     """Red de seguridad: sin archivos, todo lo demás pasaría sin comprobar nada."""
     # Act / Assert
-    assert len(archivos_consumer()) >= 1, "No hay tests consumer en tests/contract/consumer."
+    assert len(archivos_consumer()) >= 1, (
+        "No hay tests consumer en tests/contract/consumer."
+    )
     assert list(CARPETA_PROVIDER.glob("test_*.py")), "No hay verificación del provider."
-    assert pacts(), "No hay pacts en pacts/. Genéralos con: uv run pytest tests/contract/consumer"
+    assert pacts(), (
+        "No hay pacts en pacts/. Genéralos con: uv run pytest tests/contract/consumer"
+    )
 
 
 # ---------------------------------------------------------------------------
 # Regla 1 — cada contrato es significativo
 # ---------------------------------------------------------------------------
+
 
 def test_cada_pact_tiene_al_menos_dos_interacciones():
     """Requisito de la actividad: al menos dos solicitudes por relación."""
@@ -63,7 +71,9 @@ def test_cada_pact_tiene_al_menos_dos_interacciones():
     ]
 
     # Assert
-    assert not cortos, f"Pacts con menos de {MINIMO_INTERACCIONES} interacciones: {cortos}"
+    assert not cortos, (
+        f"Pacts con menos de {MINIMO_INTERACCIONES} interacciones: {cortos}"
+    )
 
 
 def test_todas_las_interacciones_declaran_un_provider_state():
@@ -93,12 +103,15 @@ def test_las_respuestas_con_cuerpo_usan_matchers():
     ]
 
     # Assert
-    assert not sin_matchers, f"Respuestas con valores literales sin matchers: {sin_matchers}"
+    assert not sin_matchers, (
+        f"Respuestas con valores literales sin matchers: {sin_matchers}"
+    )
 
 
 # ---------------------------------------------------------------------------
 # Regla 2 — el consumer usa código cliente real
 # ---------------------------------------------------------------------------
+
 
 def test_los_tests_consumer_no_usan_mocks_ni_httpx_directo():
     """El contrato debe salir del cliente real (`ClientePlanes`). Si el test hace la petición a mano, el contrato no
@@ -115,7 +128,9 @@ def test_los_tests_consumer_no_usan_mocks_ni_httpx_directo():
     ]
 
     # Assert
-    assert not infractores, f"Tests consumer con peticiones a mano o mocks: {infractores}"
+    assert not infractores, (
+        f"Tests consumer con peticiones a mano o mocks: {infractores}"
+    )
 
 
 def test_los_tests_consumer_escriben_el_pact_y_usan_el_mock_server_estable():
@@ -130,12 +145,15 @@ def test_los_tests_consumer_escriben_el_pact_y_usan_el_mock_server_estable():
     ]
 
     # Assert
-    assert not infractores, f"Tests consumer sin write_file o sin mock_server: {infractores}"
+    assert not infractores, (
+        f"Tests consumer sin write_file o sin mock_server: {infractores}"
+    )
 
 
 # ---------------------------------------------------------------------------
 # Regla 3 — el provider cubre todos los estados y no ensucia la base
 # ---------------------------------------------------------------------------
+
 
 def test_cada_provider_state_de_los_pacts_propios_tiene_handler():
     """Un estado sin handler hace fallar la verificación con un 400 poco claro."""
@@ -153,19 +171,29 @@ def test_cada_provider_state_de_los_pacts_propios_tiene_handler():
     sin_handler = sorted(e for e in estados if f'"{e}":' not in handlers)
 
     # Assert
-    assert not sin_handler, f"Provider states sin handler en app_provider.py: {sin_handler}"
+    assert not sin_handler, (
+        f"Provider states sin handler en app_provider.py: {sin_handler}"
+    )
 
 
 def test_la_app_del_provider_revierte_todo_y_no_borra_datos():
     # Arrange
     codigo = codigo_efectivo(APP_PROVIDER)
-    destructivas = re.compile(r"\b(TRUNCATE|DROP\s+(TABLE|DATABASE)|DELETE\s+FROM|\.delete\()", re.IGNORECASE)
+    destructivas = re.compile(
+        r"\b(TRUNCATE|DROP\s+(TABLE|DATABASE)|DELETE\s+FROM|\.delete\()", re.IGNORECASE
+    )
 
     # Act / Assert
     assert 'join_transaction_mode="create_savepoint"' in codigo
-    assert "await transaccion.rollback()" in codigo, "Sin rollback final, la verificación deja filas."
-    assert "begin_nested()" in codigo, "Cada interacción debe aislarse con su propio SAVEPOINT."
-    assert not destructivas.search(codigo), "El aislamiento es por rollback, nunca por borrado."
+    assert "await transaccion.rollback()" in codigo, (
+        "Sin rollback final, la verificación deja filas."
+    )
+    assert "begin_nested()" in codigo, (
+        "Cada interacción debe aislarse con su propio SAVEPOINT."
+    )
+    assert not destructivas.search(codigo), (
+        "El aislamiento es por rollback, nunca por borrado."
+    )
 
 
 def test_la_ruta_de_provider_states_no_existe_en_la_app_real():
@@ -179,12 +207,16 @@ def test_la_ruta_de_provider_states_no_existe_en_la_app_real():
 
     # Assert
     assert MAIN_REAL.is_file()
-    assert not infractores, f"Código de producción con la ruta de estados de Pact: {infractores}"
+    assert not infractores, (
+        f"Código de producción con la ruta de estados de Pact: {infractores}"
+    )
 
 
 def test_la_verificacion_se_omite_si_no_hay_base_de_datos():
     # Act
-    contenido = "".join(p.read_text(encoding="utf-8") for p in CARPETA_PROVIDER.glob("test_*.py"))
+    contenido = "".join(
+        p.read_text(encoding="utf-8") for p in CARPETA_PROVIDER.glob("test_*.py")
+    )
 
     # Assert
     assert "pytest.skip" in contenido
@@ -194,16 +226,20 @@ def test_la_verificacion_se_omite_si_no_hay_base_de_datos():
 # Regla 4 — convenciones de escritura
 # ---------------------------------------------------------------------------
 
+
 def test_todos_los_archivos_de_contrato_llevan_el_marcador_contract():
     # Act
     sin_marcador = [
         archivo.name
         for archivo in archivos_de_contrato()
-        if "pytestmark = pytest.mark.contract" not in archivo.read_text(encoding="utf-8")
+        if "pytestmark = pytest.mark.contract"
+        not in archivo.read_text(encoding="utf-8")
     ]
 
     # Assert
-    assert not sin_marcador, f"Archivos sin `pytestmark = pytest.mark.contract`: {sin_marcador}"
+    assert not sin_marcador, (
+        f"Archivos sin `pytestmark = pytest.mark.contract`: {sin_marcador}"
+    )
 
 
 def test_los_nombres_de_los_tests_de_contrato_son_descriptivos():
@@ -219,4 +255,6 @@ def test_los_nombres_de_los_tests_de_contrato_son_descriptivos():
     ]
 
     # Assert
-    assert not cortos, f"Nombres que no describen acción, condición y resultado: {cortos}"
+    assert not cortos, (
+        f"Nombres que no describen acción, condición y resultado: {cortos}"
+    )

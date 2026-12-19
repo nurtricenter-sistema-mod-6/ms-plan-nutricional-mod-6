@@ -44,7 +44,9 @@ def reloj():
     usar_reloj(anterior)
 
 
-async def test_crear_un_plan_devuelve_sus_fechas_de_auditoria_en_la_paz(cliente, reloj, paciente_asesorado):
+async def test_crear_un_plan_devuelve_sus_fechas_de_auditoria_en_la_paz(
+    cliente, reloj, paciente_asesorado
+):
     # Arrange
     paciente_id = await paciente_asesorado()
 
@@ -68,11 +70,17 @@ async def test_crear_un_plan_devuelve_sus_fechas_de_auditoria_en_la_paz(cliente,
     ids=["cambio_en_el_plan", "cambio_en_un_hijo"],
 )
 async def test_modificar_el_plan_o_un_hijo_mueve_solo_la_fecha_de_modificacion(
-    cliente, reloj, metodo, ruta, cuerpo,
+    cliente,
+    reloj,
+    metodo,
+    ruta,
+    cuerpo,
     paciente_asesorado,
 ):
     # Arrange
-    plan_id = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()["id"]
+    plan_id = (
+        await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
+    ).json()["id"]
     reloj.instante = INSTANTE_CAMBIO
 
     # Act
@@ -85,9 +93,13 @@ async def test_modificar_el_plan_o_un_hijo_mueve_solo_la_fecha_de_modificacion(
     assert plan["fechaModificacion"] == CAMBIO_LA_PAZ
 
 
-async def test_vaciar_un_dia_mueve_la_fecha_de_modificacion_del_plan(cliente, reloj, paciente_asesorado):
+async def test_vaciar_un_dia_mueve_la_fecha_de_modificacion_del_plan(
+    cliente, reloj, paciente_asesorado
+):
     # Arrange — borrar filas hijas también es modificar el agregado
-    plan_id = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()["id"]
+    plan_id = (
+        await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
+    ).json()["id"]
     await cliente.post(f"/planes/{plan_id}/dias/3/tiempos", json={"tipo": "ALMUERZO"})
     reloj.instante = INSTANTE_CAMBIO
 
@@ -96,12 +108,18 @@ async def test_vaciar_un_dia_mueve_la_fecha_de_modificacion_del_plan(cliente, re
 
     # Assert
     assert respuesta.status_code == 200
-    assert (await cliente.get(f"/planes/{plan_id}")).json()["fechaModificacion"] == CAMBIO_LA_PAZ
+    assert (await cliente.get(f"/planes/{plan_id}")).json()[
+        "fechaModificacion"
+    ] == CAMBIO_LA_PAZ
 
 
-async def test_leer_un_plan_no_mueve_su_fecha_de_modificacion(cliente, reloj, paciente_asesorado):
+async def test_leer_un_plan_no_mueve_su_fecha_de_modificacion(
+    cliente, reloj, paciente_asesorado
+):
     # Arrange
-    plan_id = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()["id"]
+    plan_id = (
+        await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
+    ).json()["id"]
     reloj.instante = INSTANTE_CAMBIO
 
     # Act
@@ -139,7 +157,11 @@ async def test_la_plantilla_lleva_sus_fechas_y_un_dia_nuevo_mueve_la_de_modifica
     cliente, reloj
 ):
     # Arrange
-    cuerpo = {"nombre": f"Plantilla {uuid4()}", "descripcion": "Base", "duracionDias": 15}
+    cuerpo = {
+        "nombre": f"Plantilla {uuid4()}",
+        "descripcion": "Base",
+        "duracionDias": 15,
+    }
     creada = (await cliente.post("/plantillas", json=cuerpo)).json()
     reloj.instante = INSTANTE_CAMBIO
 

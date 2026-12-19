@@ -27,7 +27,9 @@ pytestmark = pytest.mark.integration
 
 async def _crear_plan(cliente, paciente_asesorado, duracion_dias: int = 15) -> str:
     """Crea un plan válido y devuelve su id."""
-    respuesta = await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado(), duracion_dias))
+    respuesta = await cliente.post(
+        "/planes", json=cuerpo_plan(await paciente_asesorado(), duracion_dias)
+    )
     assert respuesta.status_code == 200
     return respuesta.json()["id"]
 
@@ -35,6 +37,7 @@ async def _crear_plan(cliente, paciente_asesorado, duracion_dias: int = 15) -> s
 # ---------------------------------------------------------------------------
 # 400 — recursos que no existen (D2)
 # ---------------------------------------------------------------------------
+
 
 async def test_obtener_plan_inexistente_devuelve_400_con_codigo(cliente):
     # Arrange
@@ -54,14 +57,18 @@ async def test_agregar_tiempo_comida_a_plan_inexistente_devuelve_400(cliente):
     plan_id = uuid4()
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"})
+    respuesta = await cliente.post(
+        f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"}
+    )
 
     # Assert
     assert respuesta.status_code == 400
     assert respuesta.json()["codigo"] == "PLAN_NO_ENCONTRADO"
 
 
-async def test_agregar_dia_ya_no_existe_como_endpoint_y_devuelve_404(cliente, paciente_asesorado):
+async def test_agregar_dia_ya_no_existe_como_endpoint_y_devuelve_404(
+    cliente, paciente_asesorado
+):
     """D4: el plan nace con sus días; `POST /planes/{id}/dias` se eliminó (no hay ruta)."""
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado)
@@ -78,7 +85,10 @@ async def test_agregar_dia_ya_no_existe_como_endpoint_y_devuelve_404(cliente, pa
 # 409 — conflictos con el estado actual del agregado
 # ---------------------------------------------------------------------------
 
-async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cliente, paciente_asesorado):
+
+async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(
+    cliente, paciente_asesorado
+):
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado)
     await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
@@ -96,7 +106,9 @@ async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cli
     assert len(plan["dias"][0]["tiemposComida"]) == 1
 
 
-async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve_409(cliente, paciente_asesorado):
+async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve_409(
+    cliente, paciente_asesorado
+):
     """`TiempoComida.agregar_receta` compara nombres en minúsculas."""
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado)
@@ -108,7 +120,9 @@ async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve
         "cantidad": "250",
         "unidad": "gramos",
     }
-    await cliente.post(f"/planes/{plan_id}/dias/1/tiempos/DESAYUNO/recetas", json=receta)
+    await cliente.post(
+        f"/planes/{plan_id}/dias/1/tiempos/DESAYUNO/recetas", json=receta
+    )
 
     # Act — mismo nombre en mayúsculas
     respuesta = await cliente.post(
@@ -125,13 +139,17 @@ async def test_agregar_receta_con_nombre_duplicado_ignorando_mayusculas_devuelve
     assert len(plan["dias"][0]["tiemposComida"][0]["recetas"]) == 1
 
 
-async def test_agregar_tiempo_comida_a_plan_finalizado_devuelve_409(cliente, paciente_asesorado):
+async def test_agregar_tiempo_comida_a_plan_finalizado_devuelve_409(
+    cliente, paciente_asesorado
+):
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado)
     await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevoEstado": "FINALIZADO"})
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"})
+    respuesta = await cliente.post(
+        f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "CENA"}
+    )
 
     # Assert
     assert respuesta.status_code == 409
@@ -141,7 +159,9 @@ async def test_agregar_tiempo_comida_a_plan_finalizado_devuelve_409(cliente, pac
     assert plan["dias"][0]["tiemposComida"] == []
 
 
-async def test_vaciar_un_dia_de_un_plan_cancelado_devuelve_409(cliente, paciente_asesorado):
+async def test_vaciar_un_dia_de_un_plan_cancelado_devuelve_409(
+    cliente, paciente_asesorado
+):
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado)
     await cliente.patch(f"/planes/{plan_id}/estado", json={"nuevoEstado": "CANCELADO"})
@@ -177,12 +197,17 @@ async def test_reactivar_un_plan_finalizado_devuelve_409(cliente, paciente_aseso
 # 400 — datos que violan una regla de negocio o el contrato de la API (nunca 422)
 # ---------------------------------------------------------------------------
 
-async def test_agregar_tiempo_comida_fuera_de_la_duracion_devuelve_400(cliente, paciente_asesorado):
+
+async def test_agregar_tiempo_comida_fuera_de_la_duracion_devuelve_400(
+    cliente, paciente_asesorado
+):
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado, duracion_dias=15)
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias/16/tiempos", json={"tipo": "CENA"})
+    respuesta = await cliente.post(
+        f"/planes/{plan_id}/dias/16/tiempos", json={"tipo": "CENA"}
+    )
 
     # Assert
     assert respuesta.status_code == 400
@@ -192,7 +217,9 @@ async def test_agregar_tiempo_comida_fuera_de_la_duracion_devuelve_400(cliente, 
     assert len(plan["dias"]) == 15
 
 
-async def test_vaciar_un_dia_fuera_de_la_duracion_devuelve_400(cliente, paciente_asesorado):
+async def test_vaciar_un_dia_fuera_de_la_duracion_devuelve_400(
+    cliente, paciente_asesorado
+):
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado, duracion_dias=15)
 
@@ -204,7 +231,9 @@ async def test_vaciar_un_dia_fuera_de_la_duracion_devuelve_400(cliente, paciente
     assert respuesta.json()["codigo"] == "DIA_FUERA_DE_DURACION"
 
 
-async def test_crear_plan_con_duracion_no_permitida_devuelve_400(cliente, paciente_asesorado):
+async def test_crear_plan_con_duracion_no_permitida_devuelve_400(
+    cliente, paciente_asesorado
+):
     """`DuracionPlan` solo admite 15 o 30 días; el ValueError se mapea a 400."""
     # Arrange
     paciente_id = await paciente_asesorado()
@@ -221,7 +250,9 @@ async def test_crear_plan_con_duracion_no_permitida_devuelve_400(cliente, pacien
     assert (await cliente.get(f"/planes/paciente/{paciente_id}")).json() == []
 
 
-async def test_crear_plan_con_recomendacion_vacia_devuelve_400(cliente, paciente_asesorado):
+async def test_crear_plan_con_recomendacion_vacia_devuelve_400(
+    cliente, paciente_asesorado
+):
     # Arrange
     cuerpo = {**cuerpo_plan(await paciente_asesorado()), "recomendacionTexto": "   "}
 
@@ -233,7 +264,9 @@ async def test_crear_plan_con_recomendacion_vacia_devuelve_400(cliente, paciente
     assert respuesta.json()["codigo"] == "VALOR_INVALIDO"
 
 
-async def test_crear_plan_sin_paciente_id_devuelve_400_de_validacion(cliente, paciente_asesorado):
+async def test_crear_plan_sin_paciente_id_devuelve_400_de_validacion(
+    cliente, paciente_asesorado
+):
     """Este 400 no lo produce el dominio, sino la validación de Pydantic."""
     # Arrange
     cuerpo = cuerpo_plan(await paciente_asesorado())
@@ -246,10 +279,14 @@ async def test_crear_plan_sin_paciente_id_devuelve_400_de_validacion(cliente, pa
     assert respuesta.status_code == 400
     assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
     # D2.1: el campo en camelCase y sin el texto de Pydantic
-    assert respuesta.json()["mensaje"] == "El campo 'pacienteId' no tiene un valor válido."
+    assert (
+        respuesta.json()["mensaje"] == "El campo 'pacienteId' no tiene un valor válido."
+    )
 
 
-async def test_agregar_tiempo_comida_de_tipo_inexistente_devuelve_400(cliente, paciente_asesorado):
+async def test_agregar_tiempo_comida_de_tipo_inexistente_devuelve_400(
+    cliente, paciente_asesorado
+):
     # Arrange
     plan_id = await _crear_plan(cliente, paciente_asesorado)
 
@@ -267,6 +304,7 @@ async def test_agregar_tiempo_comida_de_tipo_inexistente_devuelve_400(cliente, p
 # I-P8 — el plan es el producto de un asesoramiento contratado (R-4)
 # ---------------------------------------------------------------------------
 
+
 async def test_crear_plan_sin_asesoramiento_devuelve_400_y_no_lo_persiste(cliente):
     # Arrange — ningún servicio.contratado (ASESORAMIENTO) llegó para este paciente
     paciente_id = str(uuid4())
@@ -280,14 +318,21 @@ async def test_crear_plan_sin_asesoramiento_devuelve_400_y_no_lo_persiste(client
     assert (await cliente.get(f"/planes/paciente/{paciente_id}")).json() == []
 
 
-async def test_crear_plan_con_el_asesoramiento_cancelado_devuelve_400(cliente, fabrica_sesion):
+async def test_crear_plan_con_el_asesoramiento_cancelado_devuelve_400(
+    cliente, fabrica_sesion
+):
     # Arrange — servicio.contratado y después contrato.cancelado del mismo contrato
     paciente_id, contrato_id = str(uuid4()), str(uuid4())
     async with fabrica_sesion() as sesion:
-        await servicio_contratado(sesion, {
-            "contratoId": contrato_id, "pacienteId": paciente_id,
-            "tipoServicio": "ASESORAMIENTO", "fechaInicio": "2026-01-01",
-        })
+        await servicio_contratado(
+            sesion,
+            {
+                "contratoId": contrato_id,
+                "pacienteId": paciente_id,
+                "tipoServicio": "ASESORAMIENTO",
+                "fechaInicio": "2026-01-01",
+            },
+        )
         await sesion.flush()
         await contrato_cancelado(sesion, {"contratoId": contrato_id})
         await sesion.commit()
@@ -322,18 +367,30 @@ async def test_crear_plan_desde_plantilla_sin_asesoramiento_devuelve_400(cliente
     assert (await cliente.get(f"/planes/paciente/{paciente_id}")).json() == []
 
 
-async def test_crear_plan_con_la_cancelacion_llegada_antes_que_el_contrato_devuelve_400(cliente, fabrica_sesion):
+async def test_crear_plan_con_la_cancelacion_llegada_antes_que_el_contrato_devuelve_400(
+    cliente, fabrica_sesion
+):
     # Arrange — M3: servicio.contratado falló una vez y volvió a la cola detrás de contrato.cancelado
     paciente_id, contrato_id = str(uuid4()), str(uuid4())
     async with fabrica_sesion() as sesion:
-        await contrato_cancelado(sesion, {
-            "contratoId": contrato_id, "pacienteId": paciente_id, "tipoServicio": "ASESORAMIENTO",
-        })
+        await contrato_cancelado(
+            sesion,
+            {
+                "contratoId": contrato_id,
+                "pacienteId": paciente_id,
+                "tipoServicio": "ASESORAMIENTO",
+            },
+        )
         await sesion.flush()
-        await servicio_contratado(sesion, {
-            "contratoId": contrato_id, "pacienteId": paciente_id,
-            "tipoServicio": "ASESORAMIENTO", "fechaInicio": "2026-01-01",
-        })
+        await servicio_contratado(
+            sesion,
+            {
+                "contratoId": contrato_id,
+                "pacienteId": paciente_id,
+                "tipoServicio": "ASESORAMIENTO",
+                "fechaInicio": "2026-01-01",
+            },
+        )
         await sesion.commit()
 
     # Act

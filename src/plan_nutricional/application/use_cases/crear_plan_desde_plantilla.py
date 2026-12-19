@@ -1,4 +1,6 @@
-from plan_nutricional.application.commands.commands import CrearPlanDesdePlantillaCommand
+from plan_nutricional.application.commands.commands import (
+    CrearPlanDesdePlantillaCommand,
+)
 from plan_nutricional.domain.exceptions import (
     AsesoramientoNoHabilitadoError,
     PlantillaNoEncontradaError,
@@ -57,12 +59,16 @@ class CrearPlanDesdePlantillaUseCase:
         )
         # I-P8 (R-4): después de crear(), para que I-P1/I-P2 conserven su código, y antes de
         # recorrer el catálogo.
-        if not await self._asesoramientos.tiene_asesoramiento_habilitado(plan.paciente_id):
+        if not await self._asesoramientos.tiene_asesoramiento_habilitado(
+            plan.paciente_id
+        ):
             raise AsesoramientoNoHabilitadoError(plan.paciente_id)
 
         for plantilla_dia in plantilla.dias:
             for plantilla_tiempo in plantilla_dia.tiempos_comida:
-                plan.agregar_tiempo_comida(plantilla_dia.numero_dia, plantilla_tiempo.tipo)
+                plan.agregar_tiempo_comida(
+                    plantilla_dia.numero_dia, plantilla_tiempo.tipo
+                )
                 for plantilla_receta in plantilla_tiempo.recetas:
                     receta_catalogo = await self._catalogo_repo.obtener_por_id(
                         plantilla_receta.receta_catalogo_id
@@ -74,7 +80,9 @@ class CrearPlanDesdePlantillaUseCase:
                     # I-C2: una receta de catálogo inactiva no entra al plan,
                     # tampoco desde una plantilla. Cruza dos agregados, por eso vive aquí.
                     if not receta_catalogo.activa:
-                        raise RecetaCatalogoInactivaError(plantilla_receta.receta_catalogo_id)
+                        raise RecetaCatalogoInactivaError(
+                            plantilla_receta.receta_catalogo_id
+                        )
                     plan.agregar_receta(
                         numero_dia=plantilla_dia.numero_dia,
                         tipo=plantilla_tiempo.tipo,

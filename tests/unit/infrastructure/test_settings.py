@@ -3,6 +3,7 @@
 Con la autenticación activada (S2) y sin `JWT_SECRET`, la configuración no carga y el servicio no
 arranca: nunca valida tokens con un secreto conocido.
 """
+
 import pytest
 from pydantic import ValidationError
 

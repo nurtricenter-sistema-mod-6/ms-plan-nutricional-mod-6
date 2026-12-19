@@ -23,7 +23,10 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select, update
 
-from plan_nutricional.infrastructure.messaging.outbox_relay import TOPE_INTENTOS, OutboxRelay
+from plan_nutricional.infrastructure.messaging.outbox_relay import (
+    TOPE_INTENTOS,
+    OutboxRelay,
+)
 from plan_nutricional.infrastructure.persistence.orm_models import OutboxORM
 
 pytestmark = pytest.mark.integration
@@ -50,7 +53,12 @@ class _ExchangeFalso:
 class _RelaySinBroker(OutboxRelay):
     """El relay real con el exchange falso en lugar de RabbitMQ: la base es la real."""
 
-    def __init__(self, fabrica_sesion, exchange: _ExchangeFalso | None, broker_caido: bool = False) -> None:
+    def __init__(
+        self,
+        fabrica_sesion,
+        exchange: _ExchangeFalso | None,
+        broker_caido: bool = False,
+    ) -> None:
         super().__init__(fabrica_sesion, "amqp://no-se-usa/", "nurtricenter.events")
         self._exchange_falso = exchange
         self._broker_caido = broker_caido
@@ -69,21 +77,37 @@ async def _sembrar_dos_filas(fabrica_sesion) -> tuple[UUID, UUID]:
             .where(OutboxORM.publicado_en.is_(None), OutboxORM.fallido_en.is_(None))
             .values(publicado_en=_BASE)
         )
-        session.add_all([
-            OutboxORM(id=primera, tipo="PruebaRelay", routing_key="prueba.relay", payload={},
-                      ocurrido_en=_BASE.replace(minute=1)),
-            OutboxORM(id=siguiente, tipo="PruebaRelay", routing_key="prueba.relay", payload={},
-                      ocurrido_en=_BASE.replace(minute=2)),
-        ])
+        session.add_all(
+            [
+                OutboxORM(
+                    id=primera,
+                    tipo="PruebaRelay",
+                    routing_key="prueba.relay",
+                    payload={},
+                    ocurrido_en=_BASE.replace(minute=1),
+                ),
+                OutboxORM(
+                    id=siguiente,
+                    tipo="PruebaRelay",
+                    routing_key="prueba.relay",
+                    payload={},
+                    ocurrido_en=_BASE.replace(minute=2),
+                ),
+            ]
+        )
     return primera, siguiente
 
 
 async def _leer(fabrica_sesion, id_fila: UUID) -> OutboxORM:
     async with fabrica_sesion() as session:
-        return (await session.execute(select(OutboxORM).where(OutboxORM.id == id_fila))).scalar_one()
+        return (
+            await session.execute(select(OutboxORM).where(OutboxORM.id == id_fila))
+        ).scalar_one()
 
 
-async def test_fila_que_falla_siempre_tras_el_tope_se_marca_fallida_y_la_siguiente_se_publica(fabrica_sesion):
+async def test_fila_que_falla_siempre_tras_el_tope_se_marca_fallida_y_la_siguiente_se_publica(
+    fabrica_sesion,
+):
     # Arrange
     envenenada, siguiente = await _sembrar_dos_filas(fabrica_sesion)
     exchange = _ExchangeFalso(falla_siempre={envenenada})
@@ -118,7 +142,9 @@ async def test_broker_caido_no_incrementa_intentos(fabrica_sesion):
     assert fila.publicado_en is None
 
 
-async def test_falla_una_vez_incrementa_intentos_y_guarda_el_error_sin_publicar_las_siguientes(fabrica_sesion):
+async def test_falla_una_vez_incrementa_intentos_y_guarda_el_error_sin_publicar_las_siguientes(
+    fabrica_sesion,
+):
     # Arrange
     primera, siguiente = await _sembrar_dos_filas(fabrica_sesion)
     exchange = _ExchangeFalso(falla_siempre={primera})
@@ -141,7 +167,9 @@ async def test_el_relay_publica_el_correlation_id_guardado_en_la_fila(fabrica_se
     primera, _ = await _sembrar_dos_filas(fabrica_sesion)
     async with fabrica_sesion() as session, session.begin():
         await session.execute(
-            update(OutboxORM).where(OutboxORM.id == primera).values(correlation_id="pedido-relay")
+            update(OutboxORM)
+            .where(OutboxORM.id == primera)
+            .values(correlation_id="pedido-relay")
         )
     exchange = _ExchangeFalso()
     relay = _RelaySinBroker(fabrica_sesion, exchange)
@@ -153,7 +181,9 @@ async def test_el_relay_publica_el_correlation_id_guardado_en_la_fila(fabrica_se
     assert exchange.correlaciones[primera] == "pedido-relay"
 
 
-async def test_el_relay_publica_una_fila_sin_correlation_id_con_el_id_de_la_fila(fabrica_sesion):
+async def test_el_relay_publica_una_fila_sin_correlation_id_con_el_id_de_la_fila(
+    fabrica_sesion,
+):
     # Arrange — `_sembrar_dos_filas` deja correlation_id en NULL, como una fila anterior a R-13
     _, siguiente = await _sembrar_dos_filas(fabrica_sesion)
     exchange = _ExchangeFalso()

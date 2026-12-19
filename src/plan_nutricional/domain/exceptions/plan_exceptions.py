@@ -53,9 +53,7 @@ class TiempoComidaDuplicadoError(PlanNutricionalDomainError):
     codigo = "TIEMPO_COMIDA_DUPLICADO"
 
     def __init__(self, tipo: TipoTiempoComida):
-        super().__init__(
-            f"El día ya tiene un tiempo de comida de tipo '{tipo.value}'."
-        )
+        super().__init__(f"El día ya tiene un tiempo de comida de tipo '{tipo.value}'.")
 
 
 class TiempoComidaNoEncontradoError(PlanNutricionalDomainError):
@@ -80,7 +78,9 @@ class RecetaNoEncontradaError(PlanNutricionalDomainError):
     codigo = "RECETA_NO_ENCONTRADA"
 
     def __init__(self, receta_id: UUID):
-        super().__init__(f"No existe una receta con id '{receta_id}' en el tiempo de comida.")
+        super().__init__(
+            f"No existe una receta con id '{receta_id}' en el tiempo de comida."
+        )
 
 
 class PlanNoEncontradoError(PlanNutricionalDomainError):
@@ -108,7 +108,9 @@ class IdInvalidoError(PlanNutricionalDomainError):
         # El campo va en camelCase, como en los nombres JSON de HTTP (A5).
         partes = campo.split("_")
         campo_camel = partes[0] + "".join(parte.capitalize() for parte in partes[1:])
-        super().__init__(f"El identificador '{campo_camel}' no tiene un formato válido.")
+        super().__init__(
+            f"El identificador '{campo_camel}' no tiene un formato válido."
+        )
 
 
 class AsesoramientoNoHabilitadoError(PlanNutricionalDomainError):

@@ -4,6 +4,7 @@ El caso de uso nunca habla con el broker: solo guarda el agregado y su fila de o
 transacción. Este proceso, aparte, publica lo pendiente. Si RabbitMQ está caído la fila queda
 pendiente (sube `intentos`) y se reintenta en la siguiente vuelta: ningún evento se pierde.
 """
+
 import asyncio
 import json
 import logging
@@ -74,26 +75,38 @@ class OutboxRelay:
         async with self._session_factory() as session, session.begin():
             # SKIP LOCKED: con varias réplicas, cada fila la toma un solo relay.
             filas = (
-                await session.execute(
-                    select(OutboxORM)
-                    .where(OutboxORM.publicado_en.is_(None), OutboxORM.fallido_en.is_(None))
-                    .order_by(OutboxORM.ocurrido_en)
-                    .limit(_LOTE)
-                    .with_for_update(skip_locked=True)
+                (
+                    await session.execute(
+                        select(OutboxORM)
+                        .where(
+                            OutboxORM.publicado_en.is_(None),
+                            OutboxORM.fallido_en.is_(None),
+                        )
+                        .order_by(OutboxORM.ocurrido_en)
+                        .limit(_LOTE)
+                        .with_for_update(skip_locked=True)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             if not filas:
                 return 0
             try:
                 exchange = await self._obtener_exchange()
             except Exception as error:
-                logger.warning("Broker no disponible; se reintentará en la próxima vuelta: %s", error)
+                logger.warning(
+                    "Broker no disponible; se reintentará en la próxima vuelta: %s",
+                    error,
+                )
                 await self._cerrar_conexion()
                 return 0
             for fila in filas:
                 try:
                     await asyncio.wait_for(
-                        exchange.publish(_a_mensaje_amqp(fila), routing_key=fila.routing_key),
+                        exchange.publish(
+                            _a_mensaje_amqp(fila), routing_key=fila.routing_key
+                        ),
                         timeout=_TIMEOUT_PUBLICACION_SEGUNDOS,
                     )
                 except Exception as error:
@@ -104,25 +117,38 @@ class OutboxRelay:
                         fila.fallido_en = datetime.now(timezone.utc)
                         logger.error(
                             "%s (%s, %s) falló %d veces y se marcó como fallido: %s",
-                            fila.tipo, fila.id, fila.routing_key, fila.intentos, fila.ultimo_error,
+                            fila.tipo,
+                            fila.id,
+                            fila.routing_key,
+                            fila.intentos,
+                            fila.ultimo_error,
                         )
                         # El fallo pudo cerrar el canal: se reabre antes de seguir con la siguiente.
                         await self._cerrar_conexion()
                         try:
                             exchange = await self._obtener_exchange()
                         except Exception as error_conexion:
-                            logger.warning("Broker no disponible tras apartar %s: %s", fila.id, error_conexion)
+                            logger.warning(
+                                "Broker no disponible tras apartar %s: %s",
+                                fila.id,
+                                error_conexion,
+                            )
                             break
                         continue
                     logger.warning(
                         "No se pudo publicar %s (%s), intento %d: %s",
-                        fila.tipo, fila.id, fila.intentos, fila.ultimo_error,
+                        fila.tipo,
+                        fila.id,
+                        fila.intentos,
+                        fila.ultimo_error,
                     )
                     await self._cerrar_conexion()
                     break  # se conserva el orden: el resto espera a la próxima vuelta
                 fila.publicado_en = datetime.now(timezone.utc)
                 publicados += 1
-                logger.info("Publicado %s → %s (%s)", fila.tipo, fila.routing_key, fila.id)
+                logger.info(
+                    "Publicado %s → %s (%s)", fila.tipo, fila.routing_key, fila.id
+                )
         return publicados
 
     async def _obtener_exchange(self) -> AbstractExchange:
@@ -136,7 +162,12 @@ class OutboxRelay:
         return self._exchange
 
     async def _cerrar_conexion(self) -> None:
-        conexion, self._conexion, self._canal, self._exchange = self._conexion, None, None, None
+        conexion, self._conexion, self._canal, self._exchange = (
+            self._conexion,
+            None,
+            None,
+            None,
+        )
         if conexion is not None and not conexion.is_closed:
             try:
                 await conexion.close()

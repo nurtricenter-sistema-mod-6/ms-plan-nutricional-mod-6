@@ -15,24 +15,35 @@ El relay (publicar, marcar `publicado_en` y el tope de intentos) se prueba en
 import pytest
 from sqlalchemy import func, select
 
-from plan_nutricional.infrastructure.persistence.orm_models import OutboxORM, PlanNutricionalORM
+from plan_nutricional.infrastructure.persistence.orm_models import (
+    OutboxORM,
+    PlanNutricionalORM,
+)
 from tests.integration.test_planes_api_flujo_correcto import cuerpo_plan
 
 pytestmark = pytest.mark.integration
 
 
-async def _filas_de_outbox_del_paciente(fabrica_sesion, paciente_id: str) -> list[OutboxORM]:
+async def _filas_de_outbox_del_paciente(
+    fabrica_sesion, paciente_id: str
+) -> list[OutboxORM]:
     async with fabrica_sesion() as session:
-        consulta = select(OutboxORM).where(OutboxORM.payload["paciente_id"].astext == paciente_id)
+        consulta = select(OutboxORM).where(
+            OutboxORM.payload["paciente_id"].astext == paciente_id
+        )
         return list((await session.execute(consulta)).scalars())
 
 
 async def _contar_filas_de_outbox(fabrica_sesion) -> int:
     async with fabrica_sesion() as session:
-        return (await session.execute(select(func.count()).select_from(OutboxORM))).scalar_one()
+        return (
+            await session.execute(select(func.count()).select_from(OutboxORM))
+        ).scalar_one()
 
 
-async def test_crear_plan_persiste_el_plan_y_una_fila_de_outbox_pendiente(cliente, fabrica_sesion, paciente_asesorado):
+async def test_crear_plan_persiste_el_plan_y_una_fila_de_outbox_pendiente(
+    cliente, fabrica_sesion, paciente_asesorado
+):
     # Arrange
     paciente_id = await paciente_asesorado()
 
@@ -58,13 +69,17 @@ async def test_crear_plan_persiste_el_plan_y_una_fila_de_outbox_pendiente(client
     assert fila.intentos == 0
 
 
-async def test_crear_plan_rechazado_por_una_regla_no_escribe_en_el_outbox(cliente, fabrica_sesion, paciente_asesorado):
+async def test_crear_plan_rechazado_por_una_regla_no_escribe_en_el_outbox(
+    cliente, fabrica_sesion, paciente_asesorado
+):
     # Arrange
     paciente_id = await paciente_asesorado()
     filas_antes = await _contar_filas_de_outbox(fabrica_sesion)
 
     # Act
-    respuesta = await cliente.post("/planes", json=cuerpo_plan(paciente_id, duracion_dias=20))
+    respuesta = await cliente.post(
+        "/planes", json=cuerpo_plan(paciente_id, duracion_dias=20)
+    )
 
     # Assert
     assert respuesta.status_code == 400
@@ -74,7 +89,8 @@ async def test_crear_plan_rechazado_por_una_regla_no_escribe_en_el_outbox(client
 
 
 async def test_crear_plan_que_la_base_rechaza_al_guardar_descarta_tambien_su_fila_de_outbox(
-    cliente, fabrica_sesion,
+    cliente,
+    fabrica_sesion,
     paciente_asesorado,
 ):
     """El repositorio ya añadió la fila de outbox a la sesión cuando PostgreSQL rechaza el plan

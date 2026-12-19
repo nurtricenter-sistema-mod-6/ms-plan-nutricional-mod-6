@@ -49,9 +49,7 @@ async def test_cambiar_el_estado_de_una_receta_inexistente_lanza_error_y_no_pers
     # Act / Assert
     with pytest.raises(RecetaCatalogoNoEncontradaError):
         await caso_de_uso.ejecutar(
-            CambiarEstadoRecetaCatalogoCommand(
-                receta_catalogo_id=uuid4(), activa=False
-            )
+            CambiarEstadoRecetaCatalogoCommand(receta_catalogo_id=uuid4(), activa=False)
         )
 
     catalogo_repo_mock.guardar.assert_not_awaited()

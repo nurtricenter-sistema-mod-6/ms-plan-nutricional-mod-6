@@ -6,6 +6,7 @@ doble: es la misma clase que usa la app. El hook se invoca directamente, como lo
 `flush()`. El camino con la raíz fuera de la sesión (UPDATE en la base) lo cubre
 `tests/integration/test_auditoria_api.py`.
 """
+
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
@@ -51,17 +52,30 @@ def _persistente(session: Session, fila):
 
 def _plan() -> PlanNutricionalORM:
     return PlanNutricionalORM(
-        id=uuid4(), paciente_id=uuid4(), fecha_inicio=date(2026, 1, 1), fecha_fin=date(2026, 1, 15),
-        estado="ACTIVO", duracion_dias=15, necesidad_calorias=1, necesidad_proteinas=1,
-        necesidad_grasas=1, necesidad_carbohidratos=1, recomendacion_texto="r",
-        fecha_creacion=ANTES, fecha_modificacion=ANTES,
+        id=uuid4(),
+        paciente_id=uuid4(),
+        fecha_inicio=date(2026, 1, 1),
+        fecha_fin=date(2026, 1, 15),
+        estado="ACTIVO",
+        duracion_dias=15,
+        necesidad_calorias=1,
+        necesidad_proteinas=1,
+        necesidad_grasas=1,
+        necesidad_carbohidratos=1,
+        recomendacion_texto="r",
+        fecha_creacion=ANTES,
+        fecha_modificacion=ANTES,
     )
 
 
 def _plantilla() -> PlantillaPlanORM:
     return PlantillaPlanORM(
-        id=uuid4(), nombre="p", descripcion="d", duracion_dias=15,
-        fecha_creacion=ANTES, fecha_modificacion=ANTES,
+        id=uuid4(),
+        nombre="p",
+        descripcion="d",
+        duracion_dias=15,
+        fecha_creacion=ANTES,
+        fecha_modificacion=ANTES,
     )
 
 
@@ -73,8 +87,13 @@ def test_una_raiz_nueva_recibe_creacion_y_modificacion_con_el_reloj():
     # Arrange
     session = Session()
     receta = RecetaCatalogoORM(
-        id=uuid4(), nombre="Avena", descripcion="d", instrucciones="i",
-        porcion_cantidad=1, porcion_unidad="g", activa=True,
+        id=uuid4(),
+        nombre="Avena",
+        descripcion="d",
+        instrucciones="i",
+        porcion_cantidad=1,
+        porcion_unidad="g",
+        activa=True,
     )
     session.add(receta)
 
@@ -132,11 +151,21 @@ def test_una_receta_borrada_mueve_la_modificacion_del_plan_dueno():
     session = Session()
     plan = _persistente(session, _plan())
     dia = _persistente(session, PlanDiaORM(id=uuid4(), plan_id=plan.id, numero_dia=1))
-    tiempo = _persistente(session, TiempoComidaORM(id=uuid4(), plan_dia_id=dia.id, tipo="CENA"))
-    receta = _persistente(session, RecetaORM(
-        id=uuid4(), tiempo_comida_id=tiempo.id, nombre="Sopa", descripcion="d",
-        instrucciones="i", porcion_cantidad=1, porcion_unidad="ml",
-    ))
+    tiempo = _persistente(
+        session, TiempoComidaORM(id=uuid4(), plan_dia_id=dia.id, tipo="CENA")
+    )
+    receta = _persistente(
+        session,
+        RecetaORM(
+            id=uuid4(),
+            tiempo_comida_id=tiempo.id,
+            nombre="Sopa",
+            descripcion="d",
+            instrucciones="i",
+            porcion_cantidad=1,
+            porcion_unidad="ml",
+        ),
+    )
     session.delete(receta)
 
     # Act
@@ -150,14 +179,23 @@ def test_una_receta_modificada_de_una_plantilla_mueve_la_modificacion_de_la_plan
     # Arrange
     session = Session()
     plantilla = _persistente(session, _plantilla())
-    dia = _persistente(session, PlantillaDiaORM(id=uuid4(), plantilla_id=plantilla.id, numero_dia=1))
-    tiempo = _persistente(
-        session, PlantillaTiempoComidaORM(id=uuid4(), plantilla_dia_id=dia.id, tipo="CENA")
+    dia = _persistente(
+        session, PlantillaDiaORM(id=uuid4(), plantilla_id=plantilla.id, numero_dia=1)
     )
-    receta = _persistente(session, PlantillaRecetaORM(
-        id=uuid4(), tiempo_comida_id=tiempo.id, receta_catalogo_id=uuid4(),
-        porcion_cantidad=1, porcion_unidad="g",
-    ))
+    tiempo = _persistente(
+        session,
+        PlantillaTiempoComidaORM(id=uuid4(), plantilla_dia_id=dia.id, tipo="CENA"),
+    )
+    receta = _persistente(
+        session,
+        PlantillaRecetaORM(
+            id=uuid4(),
+            tiempo_comida_id=tiempo.id,
+            receta_catalogo_id=uuid4(),
+            porcion_cantidad=1,
+            porcion_unidad="g",
+        ),
+    )
     receta.porcion_cantidad = 2
 
     # Act

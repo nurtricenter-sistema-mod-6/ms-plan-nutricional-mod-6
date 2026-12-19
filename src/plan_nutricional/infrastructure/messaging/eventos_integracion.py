@@ -4,6 +4,7 @@ Contratos: Eventos_Integracion_NUR-TRICENTER.docx, sección 2. Convención del g
 exchange topic `nurtricenter.events`, routing key `entidad.participio` en minúsculas,
 el payload viaja directo (sin sobre).
 """
+
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -54,7 +55,9 @@ def _actualizado(plan: PlanNutricional) -> dict:
         "dias": [
             {
                 "numero_dia": dia.numero_dia,
-                "fecha": (plan.fecha_inicio + timedelta(days=dia.numero_dia - 1)).isoformat(),
+                "fecha": (
+                    plan.fecha_inicio + timedelta(days=dia.numero_dia - 1)
+                ).isoformat(),
                 "tiempos_comida": [
                     {
                         "tipo": tiempo.tipo.value,
@@ -80,13 +83,22 @@ def _actualizado(plan: PlanNutricional) -> dict:
 def a_mensaje(evento: EventoDominio, plan: PlanNutricional) -> MensajeIntegracion:
     match evento:
         case PlanNutricionalCreado():
-            tipo, routing_key, payload = "PlanNutricionalCreado", "plan_nutricional.creado", _creado(plan)
+            tipo, routing_key, payload = (
+                "PlanNutricionalCreado",
+                "plan_nutricional.creado",
+                _creado(plan),
+            )
         case PlanNutricionalActualizado():
             tipo, routing_key, payload = (
-                "PlanNutricionalActualizado", "plan_nutricional.actualizado", _actualizado(plan)
+                "PlanNutricionalActualizado",
+                "plan_nutricional.actualizado",
+                _actualizado(plan),
             )
         case PlanNutricionalFinalizado(fecha_fin=fecha_fin):
-            tipo, routing_key = "PlanNutricionalFinalizado", "plan_nutricional.finalizado"
+            tipo, routing_key = (
+                "PlanNutricionalFinalizado",
+                "plan_nutricional.finalizado",
+            )
             payload = {
                 "plan_id": str(plan.id),
                 "paciente_id": str(plan.paciente_id),
@@ -100,5 +112,7 @@ def a_mensaje(evento: EventoDominio, plan: PlanNutricional) -> MensajeIntegracio
                 "cancelado_el": cancelado_el.isoformat(),
             }
         case _:
-            raise ValueError(f"Evento sin contrato de integración: {type(evento).__name__}")
+            raise ValueError(
+                f"Evento sin contrato de integración: {type(evento).__name__}"
+            )
     return MensajeIntegracion(tipo, routing_key, payload, evento.ocurrido_en)
