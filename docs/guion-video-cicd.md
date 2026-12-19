@@ -44,6 +44,8 @@ demostración y la terminal.
 
 **Archivo de demostración:** `src/plan_nutricional/demo_formato.py`, con este código mal escrito a propósito:
 
+<!-- El CI formatea los bloques de Python del Markdown: fmt:off conserva el ejemplo sin formatear. -->
+<!-- fmt:off -->
 ```python
 import os
 import json
@@ -52,6 +54,7 @@ def   calcular_calorias( porciones,calorias_por_porcion ):
     mensaje = f'Total calculado'
     return {'total':total,'mensaje':mensaje}
 ```
+<!-- fmt:on -->
 
 Qué tiene mal y quién lo corrige:
 
