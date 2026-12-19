@@ -6,6 +6,7 @@ negocio (America/La_Paz, -04:00), nunca un handler. Las tres raíces de agregado
 recetas) son parte de su agregado: si una se crea, cambia o se borra, se mueve la fecha de
 modificación de la raíz dueña. Guardar sin cambios no mueve ninguna fecha.
 """
+
 from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.util import identity_key
@@ -37,7 +38,9 @@ def usar_reloj(reloj: Reloj) -> Reloj:
 
 
 def _en_sesion(session: Session, clase, id_):
-    return session.identity_map.get(identity_key(clase, id_)) if id_ is not None else None
+    return (
+        session.identity_map.get(identity_key(clase, id_)) if id_ is not None else None
+    )
 
 
 def _dueno(session: Session, fila):
@@ -48,17 +51,23 @@ def _dueno(session: Session, fila):
         dia = _en_sesion(session, PlanDiaORM, fila.plan_dia_id)
         if dia is not None:
             return PlanNutricionalORM, dia.plan_id, None
-        return PlanNutricionalORM, None, select(PlanDiaORM.plan_id).where(
-            PlanDiaORM.id == fila.plan_dia_id
+        return (
+            PlanNutricionalORM,
+            None,
+            select(PlanDiaORM.plan_id).where(PlanDiaORM.id == fila.plan_dia_id),
         )
     if isinstance(fila, RecetaORM):
         tiempo = _en_sesion(session, TiempoComidaORM, fila.tiempo_comida_id)
         if tiempo is not None:
             return _dueno(session, tiempo)
-        return PlanNutricionalORM, None, (
-            select(PlanDiaORM.plan_id)
-            .join(TiempoComidaORM, TiempoComidaORM.plan_dia_id == PlanDiaORM.id)
-            .where(TiempoComidaORM.id == fila.tiempo_comida_id)
+        return (
+            PlanNutricionalORM,
+            None,
+            (
+                select(PlanDiaORM.plan_id)
+                .join(TiempoComidaORM, TiempoComidaORM.plan_dia_id == PlanDiaORM.id)
+                .where(TiempoComidaORM.id == fila.tiempo_comida_id)
+            ),
         )
     if isinstance(fila, PlantillaDiaORM):
         return PlantillaPlanORM, fila.plantilla_id, None
@@ -66,24 +75,39 @@ def _dueno(session: Session, fila):
         dia = _en_sesion(session, PlantillaDiaORM, fila.plantilla_dia_id)
         if dia is not None:
             return PlantillaPlanORM, dia.plantilla_id, None
-        return PlantillaPlanORM, None, select(PlantillaDiaORM.plantilla_id).where(
-            PlantillaDiaORM.id == fila.plantilla_dia_id
+        return (
+            PlantillaPlanORM,
+            None,
+            select(PlantillaDiaORM.plantilla_id).where(
+                PlantillaDiaORM.id == fila.plantilla_dia_id
+            ),
         )
     if isinstance(fila, PlantillaRecetaORM):
         tiempo = _en_sesion(session, PlantillaTiempoComidaORM, fila.tiempo_comida_id)
         if tiempo is not None:
             return _dueno(session, tiempo)
-        return PlantillaPlanORM, None, (
-            select(PlantillaDiaORM.plantilla_id)
-            .join(PlantillaTiempoComidaORM, PlantillaTiempoComidaORM.plantilla_dia_id == PlantillaDiaORM.id)
-            .where(PlantillaTiempoComidaORM.id == fila.tiempo_comida_id)
+        return (
+            PlantillaPlanORM,
+            None,
+            (
+                select(PlantillaDiaORM.plantilla_id)
+                .join(
+                    PlantillaTiempoComidaORM,
+                    PlantillaTiempoComidaORM.plantilla_dia_id == PlantillaDiaORM.id,
+                )
+                .where(PlantillaTiempoComidaORM.id == fila.tiempo_comida_id)
+            ),
         )
     return None
 
 
 _HIJAS = (
-    PlanDiaORM, TiempoComidaORM, RecetaORM,
-    PlantillaDiaORM, PlantillaTiempoComidaORM, PlantillaRecetaORM,
+    PlanDiaORM,
+    TiempoComidaORM,
+    RecetaORM,
+    PlantillaDiaORM,
+    PlantillaTiempoComidaORM,
+    PlantillaRecetaORM,
 )
 
 
@@ -93,7 +117,9 @@ def _tocar_dueno(session: Session, clase, id_, consulta, ahora) -> None:
         dueno.fecha_modificacion = ahora
         return
     # El dueño no está cargado en la sesión: se actualiza en la base dentro del mismo flush.
-    destino = clase.id == id_ if consulta is None else clase.id == consulta.scalar_subquery()
+    destino = (
+        clase.id == id_ if consulta is None else clase.id == consulta.scalar_subquery()
+    )
     session.execute(update(clase).where(destino).values(fecha_modificacion=ahora))
 
 

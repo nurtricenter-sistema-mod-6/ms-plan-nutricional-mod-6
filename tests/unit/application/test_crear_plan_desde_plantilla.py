@@ -33,7 +33,9 @@ from plan_nutricional.domain.model import EstadoPlan, RecetaCatalogo, TipoTiempo
 
 
 @pytest.fixture
-def caso_de_uso(plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock, asesoramiento_repo_mock):
+def caso_de_uso(
+    plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock, asesoramiento_repo_mock
+):
     # Ojo al orden de los parámetros: (plan_repo, plantilla_repo, catalogo_repo, asesoramiento_repo)
     return CrearPlanDesdePlantillaUseCase(
         plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock, asesoramiento_repo_mock
@@ -72,6 +74,7 @@ def construir_receta(nombre: str) -> RecetaCatalogo:
 # ---------------------------------------------------------------------------
 # Camino feliz
 # ---------------------------------------------------------------------------
+
 
 async def test_copia_la_estructura_completa_de_la_plantilla_al_plan(
     caso_de_uso,
@@ -140,9 +143,7 @@ async def test_la_porcion_del_plan_proviene_de_la_plantilla_no_del_catalogo(
     plantilla = construir_plantilla()
     plantilla.agregar_dia(1)
     plantilla.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
-    plantilla.agregar_receta(
-        1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g"
-    )
+    plantilla.agregar_receta(1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g")
     plantilla_repo_mock.obtener_por_id.return_value = plantilla
     catalogo_repo_mock.obtener_por_id.return_value = construir_receta("Avena")
 
@@ -180,6 +181,7 @@ async def test_plantilla_sin_dias_produce_un_plan_con_sus_dias_vacios(
 # Ramas de error
 # ---------------------------------------------------------------------------
 
+
 async def test_plantilla_inexistente_lanza_error_y_no_persiste(
     caso_de_uso, plan_repo_mock, plantilla_repo_mock, catalogo_repo_mock, comando
 ):
@@ -208,12 +210,8 @@ async def test_receta_faltante_a_mitad_de_la_copia_aborta_sin_persistir(
     plantilla = construir_plantilla()
     plantilla.agregar_dia(1)
     plantilla.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
-    plantilla.agregar_receta(
-        1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g"
-    )
-    plantilla.agregar_receta(
-        1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g"
-    )
+    plantilla.agregar_receta(1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g")
+    plantilla.agregar_receta(1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g")
     plantilla_repo_mock.obtener_por_id.return_value = plantilla
     catalogo_repo_mock.obtener_por_id.side_effect = [construir_receta("Avena"), None]
 
@@ -238,9 +236,7 @@ async def test_una_receta_inactiva_del_catalogo_aborta_la_creacion_sin_persistir
     plantilla = construir_plantilla()
     plantilla.agregar_dia(1)
     plantilla.agregar_tiempo_comida(1, TipoTiempoComida.DESAYUNO)
-    plantilla.agregar_receta(
-        1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g"
-    )
+    plantilla.agregar_receta(1, TipoTiempoComida.DESAYUNO, uuid4(), Decimal("150"), "g")
     plantilla_repo_mock.obtener_por_id.return_value = plantilla
 
     receta_inactiva = construir_receta("Avena")
@@ -272,5 +268,7 @@ async def test_sin_asesoramiento_habilitado_lanza_error_y_no_persiste(
     with pytest.raises(AsesoramientoNoHabilitadoError):
         await caso_de_uso.ejecutar(cmd)
 
-    asesoramiento_repo_mock.tiene_asesoramiento_habilitado.assert_awaited_once_with(cmd.paciente_id)
+    asesoramiento_repo_mock.tiene_asesoramiento_habilitado.assert_awaited_once_with(
+        cmd.paciente_id
+    )
     plan_repo_mock.guardar.assert_not_awaited()

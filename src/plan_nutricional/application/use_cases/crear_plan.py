@@ -6,11 +6,16 @@ from plan_nutricional.domain.model import (
     RecomendacionNutricional,
 )
 from plan_nutricional.domain.exceptions import AsesoramientoNoHabilitadoError
-from plan_nutricional.domain.repositories import AsesoramientoRepository, PlanNutricionalRepository
+from plan_nutricional.domain.repositories import (
+    AsesoramientoRepository,
+    PlanNutricionalRepository,
+)
 
 
 class CrearPlanUseCase:
-    def __init__(self, repo: PlanNutricionalRepository, asesoramientos: AsesoramientoRepository) -> None:
+    def __init__(
+        self, repo: PlanNutricionalRepository, asesoramientos: AsesoramientoRepository
+    ) -> None:
         self._repo = repo
         self._asesoramientos = asesoramientos
 
@@ -28,7 +33,9 @@ class CrearPlanUseCase:
             recomendacion=RecomendacionNutricional(texto=cmd.recomendacion_texto),
         )
         # I-P8 (R-4): después de crear(), para que I-P1/I-P2 conserven su código.
-        if not await self._asesoramientos.tiene_asesoramiento_habilitado(plan.paciente_id):
+        if not await self._asesoramientos.tiene_asesoramiento_habilitado(
+            plan.paciente_id
+        ):
             raise AsesoramientoNoHabilitadoError(plan.paciente_id)
         await self._repo.guardar(plan)
         return plan

@@ -31,7 +31,11 @@ from plan_nutricional.infrastructure.persistence.database import (
     engine,
 )
 from plan_nutricional.presentation.api.main import app
-from plan_nutricional.presentation.api.routers import catalogo_recetas, planes, plantillas
+from plan_nutricional.presentation.api.routers import (
+    catalogo_recetas,
+    planes,
+    plantillas,
+)
 
 # Una ruta de cada router, para comprobar que los tres están montados.
 RUTAS_REPRESENTATIVAS = [

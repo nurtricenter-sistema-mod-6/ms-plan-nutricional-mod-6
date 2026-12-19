@@ -89,6 +89,7 @@ class AgregarRecetaDesdeCatalogoCommand:
 # Catálogo de recetas
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class CrearRecetaCatalogoCommand:
     nombre: str
@@ -117,6 +118,7 @@ class CambiarEstadoRecetaCatalogoCommand:
 # ---------------------------------------------------------------------------
 # Plantillas de plan
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class CrearPlantillaCommand:

@@ -5,7 +5,9 @@ from uuid import uuid4
 
 import pytest
 
-from plan_nutricional.application.commands.commands import EliminarPlantillaRecetaCommand
+from plan_nutricional.application.commands.commands import (
+    EliminarPlantillaRecetaCommand,
+)
 from plan_nutricional.application.use_cases.eliminar_plantilla_receta import (
     EliminarPlantillaRecetaUseCase,
 )

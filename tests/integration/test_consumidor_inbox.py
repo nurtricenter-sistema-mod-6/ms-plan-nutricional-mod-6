@@ -70,24 +70,33 @@ async def fabrica_sesion(motor_test):
 
 async def _efecto_y_fallo_transitorio(session, payload):
     # El efecto se escribe en la sesión del inbox y después el manejador falla.
-    session.add(EventoProcesadoORM(message_id=payload["efecto"], routing_key="efecto.de.prueba"))
+    session.add(
+        EventoProcesadoORM(message_id=payload["efecto"], routing_key="efecto.de.prueba")
+    )
     await session.flush()
     raise ConnectionError("dependencia caída")
 
 
 async def _efecto_y_contrato_incumplido(session, payload):
-    session.add(EventoProcesadoORM(message_id=payload["efecto"], routing_key="efecto.de.prueba"))
+    session.add(
+        EventoProcesadoORM(message_id=payload["efecto"], routing_key="efecto.de.prueba")
+    )
     await session.flush()
     return payload["campo_que_no_existe"]
 
 
 async def _efecto_correcto(session, payload):
-    session.add(EventoProcesadoORM(message_id=payload["efecto"], routing_key="efecto.de.prueba"))
+    session.add(
+        EventoProcesadoORM(message_id=payload["efecto"], routing_key="efecto.de.prueba")
+    )
 
 
 def _consumidor(fabrica, manejadores) -> ConsumidorEventos:
     return ConsumidorEventos(
-        fabrica, "amqp://sin-broker", "nurtricenter.events", "ms-plan-nutricional.eventos",
+        fabrica,
+        "amqp://sin-broker",
+        "nurtricenter.events",
+        "ms-plan-nutricional.eventos",
         manejadores,
     )
 
@@ -97,7 +106,9 @@ async def _fila(fabrica, clase, clave):
         return await session.get(clase, clave)
 
 
-async def test_procesar_con_fallo_transitorio_del_manejador_no_deja_inbox_ni_efecto(fabrica_sesion):
+async def test_procesar_con_fallo_transitorio_del_manejador_no_deja_inbox_ni_efecto(
+    fabrica_sesion,
+):
     # Arrange
     message_id, efecto = f"it-{uuid4()}", f"it-efecto-{uuid4()}"
     cuerpo = json.dumps({"efecto": efecto}).encode()
@@ -116,7 +127,9 @@ async def test_procesar_con_contrato_incumplido_no_deja_inbox_ni_efecto(fabrica_
     # Arrange
     message_id, efecto = f"it-{uuid4()}", f"it-efecto-{uuid4()}"
     cuerpo = json.dumps({"efecto": efecto}).encode()
-    consumidor = _consumidor(fabrica_sesion, {ROUTING_KEY: _efecto_y_contrato_incumplido})
+    consumidor = _consumidor(
+        fabrica_sesion, {ROUTING_KEY: _efecto_y_contrato_incumplido}
+    )
 
     # Act
     with pytest.raises(MensajeInvalidoError):
@@ -127,7 +140,9 @@ async def test_procesar_con_contrato_incumplido_no_deja_inbox_ni_efecto(fabrica_
     assert await _fila(fabrica_sesion, EventoProcesadoORM, efecto) is None
 
 
-async def test_procesar_con_manejador_correcto_guarda_inbox_y_efecto_juntos(fabrica_sesion):
+async def test_procesar_con_manejador_correcto_guarda_inbox_y_efecto_juntos(
+    fabrica_sesion,
+):
     # Arrange
     message_id, efecto = f"it-{uuid4()}", f"it-efecto-{uuid4()}"
     cuerpo = json.dumps({"efecto": efecto}).encode()
@@ -138,15 +153,21 @@ async def test_procesar_con_manejador_correcto_guarda_inbox_y_efecto_juntos(fabr
 
     # Assert
     assert aplicado is True
-    assert (await _fila(fabrica_sesion, EventoProcesadoORM, message_id)).routing_key == ROUTING_KEY
+    assert (
+        await _fila(fabrica_sesion, EventoProcesadoORM, message_id)
+    ).routing_key == ROUTING_KEY
     assert await _fila(fabrica_sesion, EventoProcesadoORM, efecto) is not None
 
 
-async def test_procesar_mensaje_ya_registrado_en_inbox_devuelve_false_sin_reaplicar(fabrica_sesion):
+async def test_procesar_mensaje_ya_registrado_en_inbox_devuelve_false_sin_reaplicar(
+    fabrica_sesion,
+):
     # Arrange
     message_id = f"it-{uuid4()}"
     consumidor = _consumidor(fabrica_sesion, {ROUTING_KEY: _efecto_correcto})
-    await consumidor.procesar(ROUTING_KEY, json.dumps({"efecto": f"it-efecto-{uuid4()}"}).encode(), message_id)
+    await consumidor.procesar(
+        ROUTING_KEY, json.dumps({"efecto": f"it-efecto-{uuid4()}"}).encode(), message_id
+    )
     segundo_efecto = f"it-efecto-{uuid4()}"
 
     # Act
@@ -159,14 +180,22 @@ async def test_procesar_mensaje_ya_registrado_en_inbox_devuelve_false_sin_reapli
     assert await _fila(fabrica_sesion, EventoProcesadoORM, segundo_efecto) is None
 
 
-async def test_servicio_contratado_sin_paciente_id_no_deja_asesoramiento_ni_inbox(fabrica_sesion):
+async def test_servicio_contratado_sin_paciente_id_no_deja_asesoramiento_ni_inbox(
+    fabrica_sesion,
+):
     """Con el manejador real: el contrato se valida antes de escribir la réplica."""
     # Arrange
     contrato_id, message_id = uuid4(), f"it-{uuid4()}"
     cuerpo = json.dumps(
-        {"contratoId": str(contrato_id), "tipoServicio": "ASESORAMIENTO", "fechaInicio": "2026-01-01"}
+        {
+            "contratoId": str(contrato_id),
+            "tipoServicio": "ASESORAMIENTO",
+            "fechaInicio": "2026-01-01",
+        }
     ).encode()
-    consumidor = _consumidor(fabrica_sesion, {"servicio.contratado": servicio_contratado})
+    consumidor = _consumidor(
+        fabrica_sesion, {"servicio.contratado": servicio_contratado}
+    )
 
     # Act
     with pytest.raises(MensajeInvalidoError):
@@ -183,13 +212,17 @@ async def test_servicio_contratado_con_paciente_id_en_ceros_va_a_la_dlq_sin_ases
     """D6, M3: un id en ceros viola el contrato y no deja réplica ni inbox."""
     # Arrange
     contrato_id, message_id = uuid4(), f"it-{uuid4()}"
-    cuerpo = json.dumps({
-        "contratoId": str(contrato_id),
-        "pacienteId": "00000000-0000-0000-0000-000000000000",
-        "tipoServicio": "ASESORAMIENTO",
-        "fechaInicio": "2026-01-01",
-    }).encode()
-    consumidor = _consumidor(fabrica_sesion, {"servicio.contratado": servicio_contratado})
+    cuerpo = json.dumps(
+        {
+            "contratoId": str(contrato_id),
+            "pacienteId": "00000000-0000-0000-0000-000000000000",
+            "tipoServicio": "ASESORAMIENTO",
+            "fechaInicio": "2026-01-01",
+        }
+    ).encode()
+    consumidor = _consumidor(
+        fabrica_sesion, {"servicio.contratado": servicio_contratado}
+    )
 
     # Act
     with pytest.raises(MensajeInvalidoError) as error:
@@ -201,16 +234,22 @@ async def test_servicio_contratado_con_paciente_id_en_ceros_va_a_la_dlq_sin_ases
     assert await _fila(fabrica_sesion, EventoProcesadoORM, message_id) is None
 
 
-async def test_servicio_contratado_valido_guarda_asesoramiento_e_inbox_juntos(fabrica_sesion):
+async def test_servicio_contratado_valido_guarda_asesoramiento_e_inbox_juntos(
+    fabrica_sesion,
+):
     # Arrange
     contrato_id, paciente_id, message_id = uuid4(), uuid4(), f"it-{uuid4()}"
-    cuerpo = json.dumps({
-        "contratoId": str(contrato_id),
-        "pacienteId": str(paciente_id),
-        "tipoServicio": "ASESORAMIENTO",
-        "fechaInicio": "2026-01-01",
-    }).encode()
-    consumidor = _consumidor(fabrica_sesion, {"servicio.contratado": servicio_contratado})
+    cuerpo = json.dumps(
+        {
+            "contratoId": str(contrato_id),
+            "pacienteId": str(paciente_id),
+            "tipoServicio": "ASESORAMIENTO",
+            "fechaInicio": "2026-01-01",
+        }
+    ).encode()
+    consumidor = _consumidor(
+        fabrica_sesion, {"servicio.contratado": servicio_contratado}
+    )
 
     # Act
     aplicado = await consumidor.procesar("servicio.contratado", cuerpo, message_id)
@@ -226,6 +265,7 @@ async def test_servicio_contratado_valido_guarda_asesoramiento_e_inbox_juntos(fa
 # ---------------------------------------------------------------------------
 # H3 (R-13) — el correlation_id del mensaje es el contexto del manejador
 # ---------------------------------------------------------------------------
+
 
 def _plan_de_prueba() -> PlanNutricional:
     return PlanNutricional.crear(
@@ -254,19 +294,25 @@ async def test_procesar_con_correlation_id_la_fila_de_outbox_que_escribe_el_mane
     consumidor = _consumidor(fabrica_sesion, {ROUTING_KEY: _emite_un_evento})
 
     # Act
-    await consumidor.procesar(ROUTING_KEY, b"{}", f"it-{uuid4()}", correlation_id="pedido-consumido")
+    await consumidor.procesar(
+        ROUTING_KEY, b"{}", f"it-{uuid4()}", correlation_id="pedido-consumido"
+    )
 
     # Assert
     async with fabrica_sesion() as session:
         fila = (
             await session.execute(
-                select(OutboxORM).where(OutboxORM.payload["plan_id"].astext == str(plan.id))
+                select(OutboxORM).where(
+                    OutboxORM.payload["plan_id"].astext == str(plan.id)
+                )
             )
         ).scalar_one()
     assert fila.correlation_id == "pedido-consumido"
 
 
-@pytest.mark.parametrize("correlation_id", [None, "no vale"], ids=["ausente", "invalido"])
+@pytest.mark.parametrize(
+    "correlation_id", [None, "no vale"], ids=["ausente", "invalido"]
+)
 async def test_procesar_sin_correlation_id_valido_usa_el_message_id_como_contexto(
     fabrica_sesion, correlation_id
 ):
@@ -280,7 +326,9 @@ async def test_procesar_sin_correlation_id_valido_usa_el_message_id_como_context
     consumidor = _consumidor(fabrica_sesion, {ROUTING_KEY: _anota_el_contexto})
 
     # Act
-    await consumidor.procesar(ROUTING_KEY, b"{}", message_id, correlation_id=correlation_id)
+    await consumidor.procesar(
+        ROUTING_KEY, b"{}", message_id, correlation_id=correlation_id
+    )
 
     # Assert
     assert visto == {"contexto": message_id}

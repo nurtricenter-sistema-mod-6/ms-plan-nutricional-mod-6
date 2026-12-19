@@ -2,6 +2,7 @@
 
 Se invoca la dependencia directamente con un `Request` construido a mano: no se levanta cliente HTTP.
 """
+
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
@@ -107,7 +108,10 @@ def test_token_para_otra_audiencia_devuelve_401():
 def test_token_firmado_con_otro_secreto_devuelve_401():
     # Act / Assert
     with pytest.raises(HTTPException) as error:
-        dependencia(_request("GET"), _credenciales(secreto="otro-secreto-de-al-menos-32-bytes!!"))
+        dependencia(
+            _request("GET"),
+            _credenciales(secreto="otro-secreto-de-al-menos-32-bytes!!"),
+        )
     assert error.value.status_code == 401
 
 
@@ -122,6 +126,7 @@ def test_con_auth_deshabilitada_no_exige_token(monkeypatch):
 # ---------------------------------------------------------------------------
 # S2 — autenticación activada por defecto; D2.1 — códigos del cuerpo de error
 # ---------------------------------------------------------------------------
+
 
 def test_la_configuracion_por_defecto_activa_la_autenticacion(monkeypatch):
     # Arrange — sin variable de entorno ni .env: el valor por defecto decide
@@ -180,14 +185,18 @@ def test_sin_auth_o_con_rol_de_personal_no_hay_paciente_que_restringir(usuario):
 
 def test_paciente_con_claim_valido_devuelve_su_paciente_id():
     # Act
-    paciente_id = paciente_del_token({"rol": "paciente", "paciente_id": str(PACIENTE_ID)})
+    paciente_id = paciente_del_token(
+        {"rol": "paciente", "paciente_id": str(PACIENTE_ID)}
+    )
 
     # Assert
     assert paciente_id == PACIENTE_ID
 
 
-@pytest.mark.parametrize("claims", [{}, {"paciente_id": ""}, {"paciente_id": "no-es-uuid"},
-                                    {"paciente_id": 123}])
+@pytest.mark.parametrize(
+    "claims",
+    [{}, {"paciente_id": ""}, {"paciente_id": "no-es-uuid"}, {"paciente_id": 123}],
+)
 def test_paciente_sin_claim_valido_devuelve_403(claims):
     # Act / Assert
     with pytest.raises(ErrorHttp) as error:
@@ -199,14 +208,18 @@ def test_paciente_sin_claim_valido_devuelve_403(claims):
 def test_paciente_sobre_un_recurso_ajeno_devuelve_403():
     # Act / Assert
     with pytest.raises(ErrorHttp) as error:
-        verificar_pertenencia({"rol": "paciente", "paciente_id": str(PACIENTE_ID)}, uuid4())
+        verificar_pertenencia(
+            {"rol": "paciente", "paciente_id": str(PACIENTE_ID)}, uuid4()
+        )
     assert error.value.status_code == 403
     assert error.value.codigo == "ACCESO_DENEGADO"
 
 
 def test_paciente_sobre_su_propio_recurso_pasa_la_verificacion():
     # Act / Assert — no lanza
-    verificar_pertenencia({"rol": "paciente", "paciente_id": str(PACIENTE_ID)}, PACIENTE_ID)
+    verificar_pertenencia(
+        {"rol": "paciente", "paciente_id": str(PACIENTE_ID)}, PACIENTE_ID
+    )
 
 
 def test_admin_sobre_cualquier_recurso_pasa_la_verificacion():
@@ -243,9 +256,13 @@ def _rechazo(accion) -> ErrorHttp:
     [
         lambda: dependencia(_request("GET"), None),
         lambda: dependencia(
-            _request("GET"), _credenciales(exp=datetime.now(timezone.utc) - timedelta(minutes=1))
+            _request("GET"),
+            _credenciales(exp=datetime.now(timezone.utc) - timedelta(minutes=1)),
         ),
-        lambda: dependencia(_request("GET"), _credenciales(secreto="otro-secreto-de-al-menos-32-bytes!!")),
+        lambda: dependencia(
+            _request("GET"),
+            _credenciales(secreto="otro-secreto-de-al-menos-32-bytes!!"),
+        ),
     ],
     ids=["sin-token", "expirado", "firma-invalida"],
 )
@@ -254,7 +271,11 @@ def test_todo_401_usa_el_mensaje_del_catalogo(accion):
     error = _rechazo(accion)
 
     # Assert
-    assert (error.status_code, error.codigo, error.detail) == (401, "NO_AUTENTICADO", MENSAJE_401)
+    assert (error.status_code, error.codigo, error.detail) == (
+        401,
+        "NO_AUTENTICADO",
+        MENSAJE_401,
+    )
 
 
 @pytest.mark.parametrize(
@@ -264,13 +285,25 @@ def test_todo_401_usa_el_mensaje_del_catalogo(accion):
         lambda: dependencia(_request("GET"), _credenciales(rol=["paciente", "admin"])),
         lambda: paciente_del_token({"rol": "paciente"}),
         lambda: paciente_del_token({"rol": "paciente", "paciente_id": "no-es-uuid"}),
-        lambda: verificar_pertenencia({"rol": "paciente", "paciente_id": str(uuid4())}, uuid4()),
+        lambda: verificar_pertenencia(
+            {"rol": "paciente", "paciente_id": str(uuid4())}, uuid4()
+        ),
     ],
-    ids=["rol-sin-permiso", "varios-roles", "sin-claim", "claim-mal-formado", "recurso-ajeno"],
+    ids=[
+        "rol-sin-permiso",
+        "varios-roles",
+        "sin-claim",
+        "claim-mal-formado",
+        "recurso-ajeno",
+    ],
 )
 def test_todo_403_usa_el_mensaje_del_catalogo_sin_revelar_el_motivo(accion):
     # Act
     error = _rechazo(accion)
 
     # Assert
-    assert (error.status_code, error.codigo, error.detail) == (403, "ACCESO_DENEGADO", MENSAJE_403)
+    assert (error.status_code, error.codigo, error.detail) == (
+        403,
+        "ACCESO_DENEGADO",
+        MENSAJE_403,
+    )

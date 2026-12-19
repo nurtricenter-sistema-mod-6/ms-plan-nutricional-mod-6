@@ -8,6 +8,7 @@ descripciones ni excepciones (el motivo va al log).
 - `broker`: solo si `RABBITMQ_URL` está configurado (sin él no arrancan ni el relay del outbox
   ni el consumidor, así que no hay broker del que depender): se abre y se cierra una conexión.
 """
+
 import logging
 
 import aio_pika
@@ -47,7 +48,9 @@ async def _broker_disponible(url: str) -> bool:
 
 
 @router.get("/health")
-async def health(session: AsyncSession = Depends(get_db_session, scope="function")) -> JSONResponse:
+async def health(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> JSONResponse:
     componentes = [("baseDeDatos", await _base_disponible(session))]
     if settings.rabbitmq_url:
         componentes.append(("broker", await _broker_disponible(settings.rabbitmq_url)))
@@ -57,7 +60,10 @@ async def health(session: AsyncSession = Depends(get_db_session, scope="function
         content={
             "estado": DISPONIBLE if sano else NO_DISPONIBLE,
             "componentes": [
-                {"nombre": nombre, "estado": DISPONIBLE if disponible else NO_DISPONIBLE}
+                {
+                    "nombre": nombre,
+                    "estado": DISPONIBLE if disponible else NO_DISPONIBLE,
+                }
                 for nombre, disponible in componentes
             ],
         },

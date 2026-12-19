@@ -1,4 +1,6 @@
-from plan_nutricional.application.commands.commands import CambiarEstadoRecetaCatalogoCommand
+from plan_nutricional.application.commands.commands import (
+    CambiarEstadoRecetaCatalogoCommand,
+)
 from plan_nutricional.domain.exceptions import RecetaCatalogoNoEncontradaError
 from plan_nutricional.domain.repositories import RecetaCatalogoRepository
 

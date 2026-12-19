@@ -7,6 +7,7 @@
 Es un middleware ASGI puro: corta con `Content-Length` sin leer el cuerpo y, si el
 cliente lo manda por partes, cuenta los bytes a medida que el endpoint los lee.
 """
+
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -25,7 +26,9 @@ def _es_json(tipo_de_contenido: str | None) -> bool:
     if not tipo_de_contenido:
         return False
     tipo = tipo_de_contenido.split(";", 1)[0].strip().lower()
-    return tipo == "application/json" or (tipo.startswith("application/") and tipo.endswith("+json"))
+    return tipo == "application/json" or (
+        tipo.startswith("application/") and tipo.endswith("+json")
+    )
 
 
 class LimitesDeSolicitud:
@@ -40,13 +43,23 @@ class LimitesDeSolicitud:
 
         longitud = _cabecera(scope, b"content-length")
         por_partes = _cabecera(scope, b"transfer-encoding") is not None
-        tiene_cuerpo = por_partes or (longitud is not None and longitud.strip() not in ("", "0"))
+        tiene_cuerpo = por_partes or (
+            longitud is not None and longitud.strip() not in ("", "0")
+        )
 
-        if longitud is not None and longitud.strip().isdigit() and int(longitud) > self._max_bytes:
-            await respuesta_generica(genericos.SOLICITUD_DEMASIADO_GRANDE)(scope, receive, send)
+        if (
+            longitud is not None
+            and longitud.strip().isdigit()
+            and int(longitud) > self._max_bytes
+        ):
+            await respuesta_generica(genericos.SOLICITUD_DEMASIADO_GRANDE)(
+                scope, receive, send
+            )
             return
         if tiene_cuerpo and not _es_json(_cabecera(scope, b"content-type")):
-            await respuesta_generica(genericos.TIPO_DE_CONTENIDO_NO_SOPORTADO)(scope, receive, send)
+            await respuesta_generica(genericos.TIPO_DE_CONTENIDO_NO_SOPORTADO)(
+                scope, receive, send
+            )
             return
 
         leidos = 0

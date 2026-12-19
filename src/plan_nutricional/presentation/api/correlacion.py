@@ -9,9 +9,14 @@ Middleware ASGI puro, el más externo de los registrados con `add_middleware`:
 - lo deja en `scope["state"]["correlation_id"]`: el 500 lo responde `ServerErrorMiddleware`,
   que envuelve a este middleware, y su manejador lo lee de ahí.
 """
+
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from plan_nutricional.infrastructure.correlacion import CABECERA, establecer, valido_o_nuevo
+from plan_nutricional.infrastructure.correlacion import (
+    CABECERA,
+    establecer,
+    valido_o_nuevo,
+)
 
 CLAVE_EN_ESTADO = "correlation_id"
 _CABECERA = CABECERA.lower().encode("latin-1")
@@ -39,7 +44,11 @@ class CorrelacionDeSolicitud:
 
         async def enviar(mensaje: Message) -> None:
             if mensaje["type"] == "http.response.start":
-                cabeceras = [(k, v) for k, v in mensaje.get("headers", []) if k.lower() != _CABECERA]
+                cabeceras = [
+                    (k, v)
+                    for k, v in mensaje.get("headers", [])
+                    if k.lower() != _CABECERA
+                ]
                 cabeceras.append((_CABECERA, valor))
                 mensaje = {**mensaje, "headers": cabeceras}
             await send(mensaje)

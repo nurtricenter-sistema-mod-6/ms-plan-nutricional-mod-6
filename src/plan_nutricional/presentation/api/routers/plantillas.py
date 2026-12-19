@@ -12,7 +12,10 @@ from plan_nutricional.application.commands import (
     EliminarPlantillaRecetaCommand,
     EliminarPlantillaTiempoComidaCommand,
 )
-from plan_nutricional.application.queries import ListarPlantillasQuery, ObtenerPlantillaPorIdQuery
+from plan_nutricional.application.queries import (
+    ListarPlantillasQuery,
+    ObtenerPlantillaPorIdQuery,
+)
 from plan_nutricional.application.use_cases import (
     AgregarPlantillaDiaUseCase,
     AgregarPlantillaRecetaUseCase,
@@ -26,7 +29,10 @@ from plan_nutricional.application.use_cases import (
 )
 from plan_nutricional.domain.exceptions import PlantillaNoEncontradaError
 from plan_nutricional.domain.model import TipoTiempoComida
-from plan_nutricional.domain.repositories import PlantillaPlanRepository, RecetaCatalogoRepository
+from plan_nutricional.domain.repositories import (
+    PlantillaPlanRepository,
+    RecetaCatalogoRepository,
+)
 from plan_nutricional.infrastructure.persistence import (
     PlantillaPlanRepositoryImpl,
     RecetaCatalogoRepositoryImpl,
@@ -44,7 +50,9 @@ from plan_nutricional.presentation.api.schemas import (
 router = APIRouter(prefix="/plantillas", tags=["plantillas"])
 
 
-async def _get_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> PlantillaPlanRepository:
+async def _get_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> PlantillaPlanRepository:
     return PlantillaPlanRepositoryImpl(session)
 
 
@@ -55,6 +63,7 @@ async def _get_catalogo_repo(
 
 
 # ── Plantillas ─────────────────────────────────────────────────────────────────
+
 
 @router.post("", response_model=PlantillaResponse)
 async def crear_plantilla(
@@ -86,13 +95,16 @@ async def obtener_plantilla(
     repo: PlantillaPlanRepository = Depends(_get_repo),
 ):
     handler = ObtenerPlantillaPorIdHandler(repo)
-    plantilla = await handler.ejecutar(ObtenerPlantillaPorIdQuery(plantilla_id=plantilla_id))
+    plantilla = await handler.ejecutar(
+        ObtenerPlantillaPorIdQuery(plantilla_id=plantilla_id)
+    )
     if plantilla is None:
         raise PlantillaNoEncontradaError(plantilla_id)
     return plantilla_to_response(plantilla)
 
 
 # ── Días ───────────────────────────────────────────────────────────────────────
+
 
 @router.post("/{plantilla_id}/dias", response_model=PlantillaResponse)
 async def agregar_plantilla_dia(
@@ -102,7 +114,9 @@ async def agregar_plantilla_dia(
 ):
     uc = AgregarPlantillaDiaUseCase(repo)
     await uc.ejecutar(
-        AgregarPlantillaDiaCommand(plantilla_id=plantilla_id, numero_dia=body.numero_dia)
+        AgregarPlantillaDiaCommand(
+            plantilla_id=plantilla_id, numero_dia=body.numero_dia
+        )
     )
     # A5: 200 con el recurso como lo devuelve su GET.
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
@@ -124,7 +138,10 @@ async def eliminar_plantilla_dia(
 
 # ── Tiempos de comida ──────────────────────────────────────────────────────────
 
-@router.post("/{plantilla_id}/dias/{numero_dia}/tiempos", response_model=PlantillaResponse)
+
+@router.post(
+    "/{plantilla_id}/dias/{numero_dia}/tiempos", response_model=PlantillaResponse
+)
 async def agregar_plantilla_tiempo_comida(
     plantilla_id: UUID,
     numero_dia: int,
@@ -141,7 +158,9 @@ async def agregar_plantilla_tiempo_comida(
     return plantilla_to_response(await repo.obtener_por_id(plantilla_id))
 
 
-@router.delete("/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}", response_model=PlantillaResponse)
+@router.delete(
+    "/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}", response_model=PlantillaResponse
+)
 async def eliminar_plantilla_tiempo_comida(
     plantilla_id: UUID,
     numero_dia: int,
@@ -160,7 +179,11 @@ async def eliminar_plantilla_tiempo_comida(
 
 # ── Recetas (siempre desde catálogo) ─────────────────────────────────────────────
 
-@router.post("/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas", response_model=PlantillaResponse)
+
+@router.post(
+    "/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas",
+    response_model=PlantillaResponse,
+)
 async def agregar_plantilla_receta(
     plantilla_id: UUID,
     numero_dia: int,
@@ -185,7 +208,9 @@ async def agregar_plantilla_receta(
 
 
 @router.delete(
-    "/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}", response_model=PlantillaResponse)
+    "/{plantilla_id}/dias/{numero_dia}/tiempos/{tipo}/recetas/{receta_id}",
+    response_model=PlantillaResponse,
+)
 async def eliminar_plantilla_receta(
     plantilla_id: UUID,
     numero_dia: int,
@@ -196,7 +221,10 @@ async def eliminar_plantilla_receta(
     uc = EliminarPlantillaRecetaUseCase(repo)
     await uc.ejecutar(
         EliminarPlantillaRecetaCommand(
-            plantilla_id=plantilla_id, numero_dia=numero_dia, tipo=tipo, receta_id=receta_id
+            plantilla_id=plantilla_id,
+            numero_dia=numero_dia,
+            tipo=tipo,
+            receta_id=receta_id,
         )
     )
     # A5: 200 con el recurso como lo devuelve su GET.

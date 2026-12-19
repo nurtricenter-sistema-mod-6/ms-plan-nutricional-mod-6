@@ -116,7 +116,9 @@ def plantilla_dia_to_response(dia: PlantillaDia) -> PlantillaDiaResponse:
     return PlantillaDiaResponse(
         id=dia.id,
         numero_dia=dia.numero_dia,
-        tiempos_comida=[plantilla_tiempo_comida_to_response(t) for t in dia.tiempos_comida],
+        tiempos_comida=[
+            plantilla_tiempo_comida_to_response(t) for t in dia.tiempos_comida
+        ],
     )
 
 

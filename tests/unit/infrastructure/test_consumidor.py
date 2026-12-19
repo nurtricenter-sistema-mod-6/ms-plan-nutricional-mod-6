@@ -4,6 +4,7 @@ política de reintento (M3) y topología de dead letters (M2).
 Las ramas que abren transacción (inbox + efecto en una sola transacción, M5) se ejercitan
 contra PostgreSQL real en `tests/integration/test_consumidor_inbox.py`.
 """
+
 from uuid import uuid4
 
 import aio_pika
@@ -11,7 +12,10 @@ import pytest
 
 from plan_nutricional.infrastructure.messaging import consumidor as modulo_consumidor
 
-from plan_nutricional.domain.exceptions import PlanNoEncontradoError, PlanNutricionalDomainError
+from plan_nutricional.domain.exceptions import (
+    PlanNoEncontradoError,
+    PlanNutricionalDomainError,
+)
 from plan_nutricional.infrastructure.messaging.consumidor import (
     ConsumidorEventos,
     Decision,
@@ -26,7 +30,11 @@ def _consumidor() -> ConsumidorEventos:
         raise AssertionError("no debería llegar al manejador")
 
     return ConsumidorEventos(
-        None, "amqp://x", "nurtricenter.events", "cola", {"contrato.cancelado": _manejador}
+        None,
+        "amqp://x",
+        "nurtricenter.events",
+        "cola",
+        {"contrato.cancelado": _manejador},
     )
 
 
@@ -131,7 +139,10 @@ async def test_mensaje_procesado_se_confirma_con_ack(monkeypatch):
 
 async def test_mensaje_invalido_se_rechaza_sin_reencolar(monkeypatch):
     # Act / Assert — reintentarlo no lo arreglaría
-    assert await _recibir(monkeypatch, MensajeInvalidoError("x")) == "reject(requeue=False)"
+    assert (
+        await _recibir(monkeypatch, MensajeInvalidoError("x"))
+        == "reject(requeue=False)"
+    )
 
 
 async def test_fallo_transitorio_se_devuelve_a_la_cola_para_reintentar(monkeypatch):
@@ -164,6 +175,7 @@ async def test_regla_de_negocio_incumplida_va_directo_a_la_dlq(monkeypatch):
 # decidir: la política M3 como función pura
 # ---------------------------------------------------------------------------
 
+
 def test_decidir_sin_error_confirma_el_mensaje():
     # Act / Assert
     assert decidir(None, redelivered=False) is Decision.CONFIRMAR
@@ -171,12 +183,17 @@ def test_decidir_sin_error_confirma_el_mensaje():
 
 def test_decidir_contrato_incumplido_primera_entrega_va_a_dead_letter():
     # Act / Assert
-    assert decidir(MensajeInvalidoError("x"), redelivered=False) is Decision.AL_DEAD_LETTER
+    assert (
+        decidir(MensajeInvalidoError("x"), redelivered=False) is Decision.AL_DEAD_LETTER
+    )
 
 
 def test_decidir_regla_de_negocio_primera_entrega_va_a_dead_letter():
     # Act / Assert
-    assert decidir(PlanNutricionalDomainError("x"), redelivered=False) is Decision.AL_DEAD_LETTER
+    assert (
+        decidir(PlanNutricionalDomainError("x"), redelivered=False)
+        is Decision.AL_DEAD_LETTER
+    )
 
 
 def test_decidir_fallo_transitorio_primera_entrega_se_reintenta():
@@ -192,6 +209,7 @@ def test_decidir_fallo_transitorio_reentregado_va_a_dead_letter():
 # ---------------------------------------------------------------------------
 # Topología M2: DLX + cola .dlq + argumentos de dead letter en la cola principal
 # ---------------------------------------------------------------------------
+
 
 class _ColaFalsa:
     def __init__(self, nombre: str) -> None:
@@ -237,7 +255,10 @@ async def test_declarar_topologia_crea_la_dlx_durable_de_tipo_direct():
     canal = await _declarar()
 
     # Assert
-    assert canal.exchanges["nurtricenter.events.dlx"] == (aio_pika.ExchangeType.DIRECT, True)
+    assert canal.exchanges["nurtricenter.events.dlx"] == (
+        aio_pika.ExchangeType.DIRECT,
+        True,
+    )
 
 
 async def test_declarar_topologia_crea_la_cola_dlq_durable_enlazada_a_la_dlx():
@@ -246,7 +267,9 @@ async def test_declarar_topologia_crea_la_cola_dlq_durable_enlazada_a_la_dlx():
 
     # Assert
     assert canal.colas["cola.dlq"] == (True, None)
-    assert canal.objetos_cola["cola.dlq"].enlaces == [("nurtricenter.events.dlx", "cola")]
+    assert canal.objetos_cola["cola.dlq"].enlaces == [
+        ("nurtricenter.events.dlx", "cola")
+    ]
 
 
 async def test_declarar_topologia_la_cola_principal_desvia_los_rechazos_a_la_dlx():
@@ -268,14 +291,21 @@ async def test_declarar_topologia_enlaza_la_cola_principal_a_cada_routing_key():
 
     # Assert
     assert canal.exchanges["nurtricenter.events"] == (aio_pika.ExchangeType.TOPIC, True)
-    assert canal.objetos_cola["cola"].enlaces == [("nurtricenter.events", "contrato.cancelado")]
+    assert canal.objetos_cola["cola"].enlaces == [
+        ("nurtricenter.events", "contrato.cancelado")
+    ]
 
 
 async def test_declarar_topologia_usa_la_dlx_configurada_en_el_constructor():
     # Arrange
     canal = _CanalFalso()
     consumidor = ConsumidorEventos(
-        None, "amqp://x", "nurtricenter.events", "cola", {}, exchange_dead_letter="otra.dlx"
+        None,
+        "amqp://x",
+        "nurtricenter.events",
+        "cola",
+        {},
+        exchange_dead_letter="otra.dlx",
     )
 
     # Act

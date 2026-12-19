@@ -19,6 +19,7 @@ from plan_nutricional.domain.exceptions.plantilla_exceptions import (
 # Entidades hijas
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class PlantillaReceta:
     """Referencia a una receta del catálogo dentro de una plantilla, con su porción."""
@@ -50,7 +51,9 @@ class PlantillaTiempoComida:
     _recetas: list[PlantillaReceta] = field(default_factory=list, repr=False)
 
     @classmethod
-    def crear(cls, plantilla_dia_id: UUID, tipo: TipoTiempoComida) -> "PlantillaTiempoComida":
+    def crear(
+        cls, plantilla_dia_id: UUID, tipo: TipoTiempoComida
+    ) -> "PlantillaTiempoComida":
         return cls(id=uuid4(), plantilla_dia_id=plantilla_dia_id, tipo=tipo)
 
     @property
@@ -62,7 +65,9 @@ class PlantillaTiempoComida:
     ) -> PlantillaReceta:
         porcion = Porcion(cantidad=cantidad, unidad=unidad)
         receta = PlantillaReceta.crear(
-            tiempo_comida_id=self.id, receta_catalogo_id=receta_catalogo_id, porcion=porcion
+            tiempo_comida_id=self.id,
+            receta_catalogo_id=receta_catalogo_id,
+            porcion=porcion,
         )
         self._recetas.append(receta)
         return receta
@@ -85,7 +90,9 @@ class PlantillaDia:
     id: UUID
     plantilla_id: UUID
     numero_dia: int
-    _tiempos_comida: list[PlantillaTiempoComida] = field(default_factory=list, repr=False)
+    _tiempos_comida: list[PlantillaTiempoComida] = field(
+        default_factory=list, repr=False
+    )
 
     @classmethod
     def crear(cls, plantilla_id: UUID, numero_dia: int) -> "PlantillaDia":
@@ -120,6 +127,7 @@ class PlantillaDia:
 # Aggregate Root
 # ---------------------------------------------------------------------------
 
+
 class PlantillaPlan:
     """Aggregate Root: plantilla reutilizable de plan alimentario (BC2).
 
@@ -130,7 +138,9 @@ class PlantillaPlan:
     """
 
     @classmethod
-    def crear(cls, nombre: str, descripcion: str, duracion: DuracionPlan) -> "PlantillaPlan":
+    def crear(
+        cls, nombre: str, descripcion: str, duracion: DuracionPlan
+    ) -> "PlantillaPlan":
         if not nombre or not nombre.strip():
             raise ValueError("El nombre de la plantilla no puede estar vacío.")
         instance = cls.__new__(cls)
@@ -223,7 +233,9 @@ class PlantillaPlan:
         tiempo = dia.obtener_tiempo_comida(tipo)
         return tiempo.agregar_receta(receta_catalogo_id, cantidad, unidad)
 
-    def eliminar_receta(self, numero_dia: int, tipo: TipoTiempoComida, receta_id: UUID) -> None:
+    def eliminar_receta(
+        self, numero_dia: int, tipo: TipoTiempoComida, receta_id: UUID
+    ) -> None:
         dia = self._obtener_dia(numero_dia)
         tiempo = dia.obtener_tiempo_comida(tipo)
         tiempo.eliminar_receta(receta_id)

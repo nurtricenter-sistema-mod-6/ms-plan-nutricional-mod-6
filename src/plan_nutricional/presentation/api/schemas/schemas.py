@@ -20,7 +20,9 @@ Cantidad = Annotated[Decimal, Field(lt=Decimal("10000000"), allow_inf_nan=False)
 class ModeloEntrada(BaseModel):
     """Cuerpo de una petición: solo acepta los nombres en camelCase (A5)."""
 
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=False, validate_by_alias=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=False, validate_by_alias=True
+    )
 
 
 class ModeloSalida(BaseModel):
@@ -30,11 +32,15 @@ class ModeloSalida(BaseModel):
     """
 
     model_config = ConfigDict(
-        alias_generator=to_camel, validate_by_name=True, validate_by_alias=True, serialize_by_alias=True
+        alias_generator=to_camel,
+        validate_by_name=True,
+        validate_by_alias=True,
+        serialize_by_alias=True,
     )
 
 
 # ---- Shared ----
+
 
 class NecesidadNutricionalRequest(ModeloEntrada):
     calorias: Macro
@@ -51,6 +57,7 @@ class NecesidadNutricionalResponse(ModeloSalida):
 
 
 # ---- Recetas ----
+
 
 class AgregarRecetaRequest(ModeloEntrada):
     nombre: Nombre
@@ -71,6 +78,7 @@ class RecetaResponse(ModeloSalida):
 
 # ---- Tiempos de comida ----
 
+
 class AgregarTiempoComidaRequest(ModeloEntrada):
     tipo: TipoTiempoComida
 
@@ -83,6 +91,7 @@ class TiempoComidaResponse(ModeloSalida):
 
 # ---- Días ----
 
+
 class PlanDiaResponse(ModeloSalida):
     id: UUID
     numero_dia: int
@@ -90,6 +99,7 @@ class PlanDiaResponse(ModeloSalida):
 
 
 # ---- Planes ----
+
 
 class CrearPlanRequest(ModeloEntrada):
     paciente_id: UUID
@@ -129,6 +139,7 @@ class AgregarRecetaDesdeCatalogoRequest(ModeloEntrada):
 
 # ---- Catálogo de recetas ----
 
+
 class CrearRecetaCatalogoRequest(ModeloEntrada):
     nombre: Nombre
     descripcion: str
@@ -158,6 +169,7 @@ class RecetaCatalogoResponse(ModeloSalida):
 
 
 # ---- Plantillas de plan ----
+
 
 class CrearPlantillaRequest(ModeloEntrada):
     nombre: Nombre

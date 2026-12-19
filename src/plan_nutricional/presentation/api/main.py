@@ -7,7 +7,9 @@ from plan_nutricional.infrastructure.config import settings
 from plan_nutricional.infrastructure.correlacion import configurar_logging
 from plan_nutricional.presentation.api.correlacion import CorrelacionDeSolicitud
 from plan_nutricional.presentation.api.documentacion import opciones_de_documentacion
-from plan_nutricional.presentation.api.exception_handlers import register_exception_handlers
+from plan_nutricional.presentation.api.exception_handlers import (
+    register_exception_handlers,
+)
 from plan_nutricional.presentation.api.limites import LimitesDeSolicitud
 from plan_nutricional.presentation.api.security import proteger
 
@@ -25,7 +27,9 @@ async def lifespan(app: FastAPI):
     procesos = []
     registro = None
     if settings.rabbitmq_url:
-        from plan_nutricional.infrastructure.messaging.consumidor import ConsumidorEventos
+        from plan_nutricional.infrastructure.messaging.consumidor import (
+            ConsumidorEventos,
+        )
         from plan_nutricional.infrastructure.messaging.manejadores import MANEJADORES
         from plan_nutricional.infrastructure.messaging.outbox_relay import OutboxRelay
 
@@ -48,7 +52,9 @@ async def lifespan(app: FastAPI):
         from plan_nutricional.infrastructure.discovery.consul import RegistroConsul
 
         registro = RegistroConsul(
-            settings.consul_url, settings.servicio_nombre, settings.servicio_puerto,
+            settings.consul_url,
+            settings.servicio_nombre,
+            settings.servicio_puerto,
             direccion=settings.servicio_direccion or None,
             reintento_segundos=settings.consul_reregistro_segundos,
         )
@@ -100,8 +106,10 @@ app.include_router(
     dependencies=[Depends(proteger(lectura=(*_STAFF, "paciente"), escritura=_STAFF))],
 )
 app.include_router(
-    catalogo_recetas_router, dependencies=[Depends(proteger(lectura=_STAFF, escritura=_STAFF))]
+    catalogo_recetas_router,
+    dependencies=[Depends(proteger(lectura=_STAFF, escritura=_STAFF))],
 )
 app.include_router(
-    plantillas_router, dependencies=[Depends(proteger(lectura=_STAFF, escritura=_STAFF))]
+    plantillas_router,
+    dependencies=[Depends(proteger(lectura=_STAFF, escritura=_STAFF))],
 )

@@ -17,7 +17,9 @@ from plan_nutricional.application.use_cases.agregar_receta_desde_catalogo import
 from plan_nutricional.application.use_cases.agregar_tiempo_comida import (
     AgregarTiempoComidaUseCase,
 )
-from plan_nutricional.application.use_cases.cambiar_estado_plan import CambiarEstadoPlanUseCase
+from plan_nutricional.application.use_cases.cambiar_estado_plan import (
+    CambiarEstadoPlanUseCase,
+)
 from plan_nutricional.application.use_cases.cambiar_estado_receta_catalogo import (
     CambiarEstadoRecetaCatalogoUseCase,
 )

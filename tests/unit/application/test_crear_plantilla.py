@@ -35,7 +35,9 @@ async def test_crear_una_plantilla_valida_la_devuelve_vacia_y_la_persiste(
 async def test_crear_una_plantilla_sin_nombre_no_persiste_nada(plantilla_repo_mock):
     # Arrange
     caso_de_uso = CrearPlantillaUseCase(plantilla_repo_mock)
-    comando = CrearPlantillaCommand(nombre="  ", descripcion="Sin nombre", duracion_dias=15)
+    comando = CrearPlantillaCommand(
+        nombre="  ", descripcion="Sin nombre", duracion_dias=15
+    )
 
     # Act / Assert
     with pytest.raises(ValueError):
@@ -74,5 +76,7 @@ async def test_crear_una_plantilla_con_un_nombre_ya_usado_lanza_duplicada_y_no_p
     with pytest.raises(PlantillaDuplicadaError):
         await caso_de_uso.ejecutar(comando)
 
-    plantilla_repo_mock.existe_con_nombre.assert_awaited_once_with("Plantilla hipocalórica")
+    plantilla_repo_mock.existe_con_nombre.assert_awaited_once_with(
+        "Plantilla hipocalórica"
+    )
     plantilla_repo_mock.guardar.assert_not_awaited()

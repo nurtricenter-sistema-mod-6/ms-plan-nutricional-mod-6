@@ -22,8 +22,8 @@ from plan_nutricional.domain.model.value_objects import (
 # NecesidadNutricional
 # ---------------------------------------------------------------------------
 
-class TestNecesidadNutricional:
 
+class TestNecesidadNutricional:
     def test_crear_con_valores_positivos_conserva_los_macronutrientes(self):
         # Arrange / Act
         necesidad = NecesidadNutricional(
@@ -74,8 +74,8 @@ class TestNecesidadNutricional:
 # DuracionPlan
 # ---------------------------------------------------------------------------
 
-class TestDuracionPlan:
 
+class TestDuracionPlan:
     @pytest.mark.parametrize("dias", [15, 30])
     def test_crear_con_duracion_permitida_conserva_el_valor(self, dias):
         # Arrange / Act
@@ -108,8 +108,8 @@ class TestDuracionPlan:
 # RecomendacionNutricional
 # ---------------------------------------------------------------------------
 
-class TestRecomendacionNutricional:
 
+class TestRecomendacionNutricional:
     def test_crear_con_texto_conserva_la_recomendacion(self):
         # Arrange / Act
         recomendacion = RecomendacionNutricional(texto="Reducir sodio")
@@ -128,8 +128,8 @@ class TestRecomendacionNutricional:
 # Porcion
 # ---------------------------------------------------------------------------
 
-class TestPorcion:
 
+class TestPorcion:
     def test_crear_con_cantidad_positiva_conserva_cantidad_y_unidad(self):
         # Arrange / Act
         porcion = Porcion(cantidad=Decimal("0.5"), unidad="kg")
@@ -138,7 +138,9 @@ class TestPorcion:
         assert porcion.cantidad == Decimal("0.5")
         assert porcion.unidad == "kg"
 
-    @pytest.mark.parametrize("cantidad", [Decimal("0"), Decimal("-1"), Decimal("-0.01")])
+    @pytest.mark.parametrize(
+        "cantidad", [Decimal("0"), Decimal("-1"), Decimal("-0.01")]
+    )
     def test_crear_con_cantidad_no_positiva_lanza_value_error(self, cantidad):
         # Act / Assert
         with pytest.raises(ValueError, match="mayor que cero"):

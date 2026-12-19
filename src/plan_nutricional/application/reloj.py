@@ -3,6 +3,7 @@
 La lógica nunca llama a `date.today()` ni a `datetime.now()`: recibe un `Reloj` y en los tests se
 inyecta uno fijo. Bolivia no tiene horario de verano, así que el desplazamiento es siempre -04:00.
 """
+
 from abc import ABC, abstractmethod
 from datetime import date, datetime
 from zoneinfo import ZoneInfo

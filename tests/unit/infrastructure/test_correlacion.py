@@ -1,4 +1,5 @@
 """Contexto de correlación (H3): validación del id, contexto por tarea y filtro de logging."""
+
 import logging
 
 import pytest
@@ -14,13 +15,17 @@ from plan_nutricional.infrastructure.correlacion import (
 )
 
 
-@pytest.mark.parametrize("valor", ["abc", "A.b_c-9", "x" * 64, "0f8fad5bd9cb469fa16570867728950e"])
+@pytest.mark.parametrize(
+    "valor", ["abc", "A.b_c-9", "x" * 64, "0f8fad5bd9cb469fa16570867728950e"]
+)
 def test_es_valido_acepta_letras_digitos_punto_guion_y_guion_bajo_hasta_64(valor):
     # Act / Assert
     assert es_valido(valor) is True
 
 
-@pytest.mark.parametrize("valor", [None, "", "con espacio", "x" * 65, "abc\n", "ñandú", "a/b", 123])
+@pytest.mark.parametrize(
+    "valor", [None, "", "con espacio", "x" * 65, "abc\n", "ñandú", "a/b", 123]
+)
 def test_es_valido_rechaza_vacio_largo_espacios_y_otros_caracteres(valor):
     # Act / Assert
     assert es_valido(valor) is False
@@ -123,6 +128,8 @@ def test_configurar_logging_instala_el_filtro_en_los_handlers_del_logger_raiz():
         configurar_logging("INFO")
 
         # Assert
-        assert any(isinstance(filtro, FiltroDeCorrelacion) for filtro in handler.filters)
+        assert any(
+            isinstance(filtro, FiltroDeCorrelacion) for filtro in handler.filters
+        )
     finally:
         raiz.removeHandler(handler)

@@ -52,15 +52,15 @@ llegara a la base, cada test dejaría filas sueltas. La solución, en la fixture
 
 ```python
 conexion = await motor_test.connect()
-transaccion = await conexion.begin()               # 1. transacción externa
+transaccion = await conexion.begin()  # 1. transacción externa
 
 fabrica_sesion = async_sessionmaker(
     bind=conexion,
-    join_transaction_mode="create_savepoint",      # 2. el commit() de la app
-    expire_on_commit=False,                        #    solo libera un SAVEPOINT
+    join_transaction_mode="create_savepoint",  # 2. el commit() de la app
+    expire_on_commit=False,  #    solo libera un SAVEPOINT
 )
 ...
-await transaccion.rollback()                       # 3. se deshace todo
+await transaccion.rollback()  # 3. se deshace todo
 ```
 
 Un test que pide `fabrica_sesion` además de `cliente` lee la base dentro de la
@@ -95,13 +95,19 @@ Mismo AAA y mismo naming en español que las unitarias. Los archivos llevan
 paciente habilitado; `await paciente_asesorado(paciente_id)` habilita uno concreto.
 
 ```python
-async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(cliente, paciente_asesorado):
+async def test_agregar_tiempo_comida_duplicado_devuelve_409_y_no_lo_persiste(
+    cliente, paciente_asesorado
+):
     # Arrange — el plan nace con sus 15 días (I-P)
-    plan_id = (await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))).json()["id"]
+    plan_id = (
+        await cliente.post("/planes", json=cuerpo_plan(await paciente_asesorado()))
+    ).json()["id"]
     await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
 
     # Act
-    respuesta = await cliente.post(f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"})
+    respuesta = await cliente.post(
+        f"/planes/{plan_id}/dias/1/tiempos", json={"tipo": "DESAYUNO"}
+    )
 
     # Assert
     assert respuesta.status_code == 409

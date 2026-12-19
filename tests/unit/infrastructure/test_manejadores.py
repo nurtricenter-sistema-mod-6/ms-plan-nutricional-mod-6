@@ -3,6 +3,7 @@
 Los casos que violan el contrato (D6/M3) se prueban sin sesión: el manejador debe
 rechazar el payload con `ValueError` antes de tocar la base, y el consumidor lo manda a la DLQ.
 """
+
 import pytest
 
 from plan_nutricional.infrastructure.messaging.consumidor import uuid_requerido
@@ -102,7 +103,11 @@ async def test_contrato_cancelado_con_contrato_id_en_ceros_lanza_error_de_contra
 
 async def test_contrato_cancelado_de_asesoramiento_con_paciente_id_en_ceros_lanza_error_de_contrato():
     # Arrange — la cancelación de un ASESORAMIENTO puede dejar una marca: necesita el paciente (D6)
-    payload = {"contratoId": _PACIENTE, "pacienteId": _NIL, "tipoServicio": "ASESORAMIENTO"}
+    payload = {
+        "contratoId": _PACIENTE,
+        "pacienteId": _NIL,
+        "tipoServicio": "ASESORAMIENTO",
+    }
 
     # Act / Assert
     with pytest.raises(ValueError, match="pacienteId"):
@@ -121,7 +126,9 @@ async def test_contrato_cancelado_en_snake_case_con_contrato_id_en_ceros_lanza_e
 def test_uuid_requerido_lee_camel_case_y_snake_case():
     # Act
     desde_camel = uuid_requerido({"contratoId": _CONTRATO}, "contratoId", "contrato_id")
-    desde_snake = uuid_requerido({"contrato_id": _CONTRATO}, "contratoId", "contrato_id")
+    desde_snake = uuid_requerido(
+        {"contrato_id": _CONTRATO}, "contratoId", "contrato_id"
+    )
 
     # Assert
     assert str(desde_camel) == _CONTRATO
@@ -129,7 +136,9 @@ def test_uuid_requerido_lee_camel_case_y_snake_case():
 
 
 @pytest.mark.parametrize("valor", [None, "", "no-es-un-uuid", 123, _NIL])
-def test_uuid_requerido_con_valor_ausente_mal_formado_o_en_ceros_lanza_value_error(valor):
+def test_uuid_requerido_con_valor_ausente_mal_formado_o_en_ceros_lanza_value_error(
+    valor,
+):
     # Arrange
     payload = {} if valor is None else {"contratoId": valor}
 

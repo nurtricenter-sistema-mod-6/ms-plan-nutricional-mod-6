@@ -12,7 +12,10 @@ import os
 # S6 (R-8): la configuración no trae secreto del JWT. Los tests usan uno propio, fijado antes de
 # importar `settings` (se instancia al importarse).
 os.environ.setdefault("JWT_SECRET", "secreto-de-pruebas-de-al-menos-32-bytes-de-largo")
-os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://postgres:pruebas@localhost:5434/db_plan_nutricional")
+os.environ.setdefault(
+    "DATABASE_URL",
+    "postgresql+asyncpg://postgres:pruebas@localhost:5434/db_plan_nutricional",
+)
 
 
 from datetime import date, datetime
@@ -47,6 +50,7 @@ FECHA_INICIO = date(2026, 1, 1)
 # ---------------------------------------------------------------------------
 # Builders de dominio
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def necesidad() -> NecesidadNutricional:
@@ -121,6 +125,7 @@ def construir_plantilla():
 # Reloj del negocio (D7)
 # ---------------------------------------------------------------------------
 
+
 class RelojFijo(Reloj):
     """Reloj de prueba: siempre devuelve el mismo instante, en hora de La Paz."""
 
@@ -140,6 +145,7 @@ def reloj_fijo() -> RelojFijo:
 # ---------------------------------------------------------------------------
 # Mocks de los puertos (interfaces ABC definidas en el dominio)
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def plan_repo_mock() -> AsyncMock:

@@ -1,11 +1,15 @@
 """Partes puras del relay del outbox: cómo se arma el mensaje AMQP y su ciclo de vida sin broker."""
+
 import json
 from datetime import datetime, timezone
 from uuid import uuid4
 
 import aio_pika
 
-from plan_nutricional.infrastructure.messaging.outbox_relay import OutboxRelay, _a_mensaje_amqp
+from plan_nutricional.infrastructure.messaging.outbox_relay import (
+    OutboxRelay,
+    _a_mensaje_amqp,
+)
 from plan_nutricional.infrastructure.persistence.orm_models import OutboxORM
 
 

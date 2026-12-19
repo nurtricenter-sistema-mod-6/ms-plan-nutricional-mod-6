@@ -33,16 +33,21 @@ _EAGER = [
 # ORM -> Domain
 # ---------------------------------------------------------------------------
 
+
 def _plantilla_receta_from_orm(row: PlantillaRecetaORM) -> PlantillaReceta:
     return PlantillaReceta(
         id=row.id,
         tiempo_comida_id=row.tiempo_comida_id,
         receta_catalogo_id=row.receta_catalogo_id,
-        porcion=Porcion(cantidad=Decimal(str(row.porcion_cantidad)), unidad=row.porcion_unidad),
+        porcion=Porcion(
+            cantidad=Decimal(str(row.porcion_cantidad)), unidad=row.porcion_unidad
+        ),
     )
 
 
-def _plantilla_tiempo_comida_from_orm(row: PlantillaTiempoComidaORM) -> PlantillaTiempoComida:
+def _plantilla_tiempo_comida_from_orm(
+    row: PlantillaTiempoComidaORM,
+) -> PlantillaTiempoComida:
     return PlantillaTiempoComida(
         id=row.id,
         plantilla_dia_id=row.plantilla_dia_id,
@@ -56,7 +61,9 @@ def _plantilla_dia_from_orm(row: PlantillaDiaORM) -> PlantillaDia:
         id=row.id,
         plantilla_id=row.plantilla_id,
         numero_dia=row.numero_dia,
-        _tiempos_comida=[_plantilla_tiempo_comida_from_orm(t) for t in row.tiempos_comida],
+        _tiempos_comida=[
+            _plantilla_tiempo_comida_from_orm(t) for t in row.tiempos_comida
+        ],
     )
 
 
@@ -76,6 +83,7 @@ def _plantilla_from_orm(row: PlantillaPlanORM) -> PlantillaPlan:
 # Domain -> ORM
 # ---------------------------------------------------------------------------
 
+
 def _plantilla_receta_to_orm(receta: PlantillaReceta) -> PlantillaRecetaORM:
     return PlantillaRecetaORM(
         id=receta.id,
@@ -86,7 +94,9 @@ def _plantilla_receta_to_orm(receta: PlantillaReceta) -> PlantillaRecetaORM:
     )
 
 
-def _plantilla_tiempo_comida_to_orm(tiempo: PlantillaTiempoComida) -> PlantillaTiempoComidaORM:
+def _plantilla_tiempo_comida_to_orm(
+    tiempo: PlantillaTiempoComida,
+) -> PlantillaTiempoComidaORM:
     orm = PlantillaTiempoComidaORM(
         id=tiempo.id, plantilla_dia_id=tiempo.plantilla_dia_id, tipo=tiempo.tipo.value
     )
@@ -95,8 +105,12 @@ def _plantilla_tiempo_comida_to_orm(tiempo: PlantillaTiempoComida) -> PlantillaT
 
 
 def _plantilla_dia_to_orm(dia: PlantillaDia) -> PlantillaDiaORM:
-    orm = PlantillaDiaORM(id=dia.id, plantilla_id=dia.plantilla_id, numero_dia=dia.numero_dia)
-    orm.tiempos_comida = [_plantilla_tiempo_comida_to_orm(t) for t in dia.tiempos_comida]
+    orm = PlantillaDiaORM(
+        id=dia.id, plantilla_id=dia.plantilla_id, numero_dia=dia.numero_dia
+    )
+    orm.tiempos_comida = [
+        _plantilla_tiempo_comida_to_orm(t) for t in dia.tiempos_comida
+    ]
     return orm
 
 
@@ -105,7 +119,9 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
         self._session = session
 
     async def guardar(self, plantilla: PlantillaPlan) -> None:
-        existing = await self._session.get(PlantillaPlanORM, plantilla.id, options=_EAGER)
+        existing = await self._session.get(
+            PlantillaPlanORM, plantilla.id, options=_EAGER
+        )
         if existing is None:
             orm = PlantillaPlanORM(
                 id=plantilla.id,
@@ -144,7 +160,9 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
                 dia_orm.tiempos_comida.remove(tiempo_orm)
 
         for tiempo in dia.tiempos_comida:
-            tiempo_orm = next((t for t in dia_orm.tiempos_comida if t.id == tiempo.id), None)
+            tiempo_orm = next(
+                (t for t in dia_orm.tiempos_comida if t.id == tiempo.id), None
+            )
             if tiempo_orm is None:
                 dia_orm.tiempos_comida.append(_plantilla_tiempo_comida_to_orm(tiempo))
             else:
@@ -159,7 +177,9 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
                 tiempo_orm.recetas.remove(receta_orm)
 
         for receta in tiempo.recetas:
-            receta_orm = next((r for r in tiempo_orm.recetas if r.id == receta.id), None)
+            receta_orm = next(
+                (r for r in tiempo_orm.recetas if r.id == receta.id), None
+            )
             if receta_orm is None:
                 tiempo_orm.recetas.append(_plantilla_receta_to_orm(receta))
             else:
@@ -187,7 +207,9 @@ class PlantillaPlanRepositoryImpl(PlantillaPlanRepository):
         rows = result.unique().scalars().all()
         return [_plantilla_from_orm(r) for r in rows]
 
-    async def existe_con_nombre(self, nombre: str, excluir_id: UUID | None = None) -> bool:
+    async def existe_con_nombre(
+        self, nombre: str, excluir_id: UUID | None = None
+    ) -> bool:
         stmt = select(PlantillaPlanORM.id).where(PlantillaPlanORM.nombre == nombre)
         if excluir_id is not None:
             stmt = stmt.where(PlantillaPlanORM.id != excluir_id)

@@ -16,6 +16,7 @@ Cada excepción de dominio trae su `codigo`; `STATUS_POR_CODIGO` decide el statu
 que no figura ahí es 400. Se registra un manejador por cada excepción declarada en
 `domain.exceptions` (un test exige que ninguna quede sin manejador).
 """
+
 import logging
 from contextlib import nullcontext
 
@@ -24,7 +25,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
-from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, InterfaceError, OperationalError
+from sqlalchemy.exc import (
+    DataError,
+    DBAPIError,
+    IntegrityError,
+    InterfaceError,
+    OperationalError,
+)
 from sqlalchemy.exc import TimeoutError as TimeoutDelPool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -115,7 +122,11 @@ class ErrorHttp(HTTPException):
     """`HTTPException` con `codigo` propio: lo lanzan la seguridad, los routers y `/health`."""
 
     def __init__(
-        self, status_code: int, codigo: str, mensaje: str, headers: dict[str, str] | None = None
+        self,
+        status_code: int,
+        codigo: str,
+        mensaje: str,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(status_code=status_code, detail=mensaje, headers=headers)
         self.codigo = codigo
@@ -125,16 +136,24 @@ def respuesta_de_error(
     status_code: int, codigo: str, mensaje: str, headers: dict[str, str] | None = None
 ) -> JSONResponse:
     return JSONResponse(
-        status_code=status_code, content={"codigo": codigo, "mensaje": mensaje}, headers=headers
+        status_code=status_code,
+        content={"codigo": codigo, "mensaje": mensaje},
+        headers=headers,
     )
 
 
-def respuesta_generica(error: ErrorGenerico, headers: dict[str, str] | None = None) -> JSONResponse:
+def respuesta_generica(
+    error: ErrorGenerico, headers: dict[str, str] | None = None
+) -> JSONResponse:
     return respuesta_de_error(error.status, error.codigo, error.mensaje, headers)
 
 
-async def manejar_error_de_dominio(_: Request, exc: PlanNutricionalDomainError) -> JSONResponse:
-    return respuesta_de_error(STATUS_POR_CODIGO.get(exc.codigo, 400), exc.codigo, str(exc))
+async def manejar_error_de_dominio(
+    _: Request, exc: PlanNutricionalDomainError
+) -> JSONResponse:
+    return respuesta_de_error(
+        STATUS_POR_CODIGO.get(exc.codigo, 400), exc.codigo, str(exc)
+    )
 
 
 def _campo(loc: tuple) -> str | None:
@@ -143,18 +162,28 @@ def _campo(loc: tuple) -> str | None:
     return nombres[-1] if nombres else None
 
 
-async def manejar_validacion(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def manejar_validacion(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
     # D2.1: un mensaje fijo por caso, sin el texto en inglés de Pydantic; el detalle queda en el log.
     errores = exc.errors()
     logger.info("Solicitud inválida en %s: %s", request.url.path, errores)
     primero = errores[0] if errores else {}
     loc = tuple(primero.get("loc", ()))
     campo = _campo(loc)
-    if campo and loc[0] in ("path", "query") and primero.get("type") in _TIPOS_UUID_INVALIDO:
-        return respuesta_de_error(400, "ID_INVALIDO", genericos.mensaje_id_invalido(campo))
+    if (
+        campo
+        and loc[0] in ("path", "query")
+        and primero.get("type") in _TIPOS_UUID_INVALIDO
+    ):
+        return respuesta_de_error(
+            400, "ID_INVALIDO", genericos.mensaje_id_invalido(campo)
+        )
     if campo:
         return respuesta_de_error(
-            400, genericos.SOLICITUD_INVALIDA.codigo, genericos.mensaje_campo_invalido(campo)
+            400,
+            genericos.SOLICITUD_INVALIDA.codigo,
+            genericos.mensaje_campo_invalido(campo),
         )
     return respuesta_generica(genericos.SOLICITUD_INVALIDA)
 
@@ -177,8 +206,14 @@ async def manejar_http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         return respuesta_de_error(exc.status_code, codigo, str(exc.detail), headers)
     generico = genericos.POR_STATUS.get(exc.status_code)
     if generico is None:
-        generico = genericos.SOLICITUD_INVALIDA if exc.status_code < 500 else genericos.ERROR_INTERNO
-    return respuesta_de_error(exc.status_code, generico.codigo, generico.mensaje, headers)
+        generico = (
+            genericos.SOLICITUD_INVALIDA
+            if exc.status_code < 500
+            else genericos.ERROR_INTERNO
+        )
+    return respuesta_de_error(
+        exc.status_code, generico.codigo, generico.mensaje, headers
+    )
 
 
 def _sqlstate(exc: DBAPIError) -> str:
@@ -237,7 +272,12 @@ async def manejar_error_inesperado(request: Request, exc: Exception) -> JSONResp
     # (el contexto ya se restauró); el id se recupera del estado de la solicitud.
     correlation_id = actual() or request.scope.get("state", {}).get("correlation_id")
     with establecer(correlation_id) if correlation_id else nullcontext():
-        logger.exception("Error no controlado en %s %s", request.method, request.url.path, exc_info=exc)
+        logger.exception(
+            "Error no controlado en %s %s",
+            request.method,
+            request.url.path,
+            exc_info=exc,
+        )
     headers = {CABECERA: correlation_id} if correlation_id else None
     return respuesta_generica(genericos.ERROR_INTERNO, headers=headers)
 
@@ -246,7 +286,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Instala el pipeline en la app. El de `Exception` es el residual (ServerErrorMiddleware)."""
     app.add_exception_handler(PlanNutricionalDomainError, manejar_error_de_dominio)
     for nombre in excepciones_de_dominio.__all__:
-        app.add_exception_handler(getattr(excepciones_de_dominio, nombre), manejar_error_de_dominio)
+        app.add_exception_handler(
+            getattr(excepciones_de_dominio, nombre), manejar_error_de_dominio
+        )
     app.add_exception_handler(RequestValidationError, manejar_validacion)
     app.add_exception_handler(StarletteHTTPException, manejar_http)
     app.add_exception_handler(ValueError, manejar_valor_invalido)

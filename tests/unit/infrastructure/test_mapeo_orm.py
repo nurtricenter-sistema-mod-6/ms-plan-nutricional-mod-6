@@ -5,6 +5,7 @@ Lo que se verifica aquí es que la jerarquía viaja completa en ambos sentidos y
 fechas de auditoría (D8) vuelven al dominio. Que el SQL sea correcto lo cubren las
 pruebas de integración.
 """
+
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
@@ -31,11 +32,15 @@ CREACION = datetime(2026, 3, 10, 13, 0, tzinfo=timezone.utc)
 MODIFICACION = datetime(2026, 3, 11, 13, 0, tzinfo=timezone.utc)
 
 
-def test_un_plan_con_su_jerarquia_pasa_al_orm_y_vuelve_al_dominio_sin_perder_datos(construir_plan):
+def test_un_plan_con_su_jerarquia_pasa_al_orm_y_vuelve_al_dominio_sin_perder_datos(
+    construir_plan,
+):
     # Arrange
     plan = construir_plan()
     plan.agregar_tiempo_comida(2, TipoTiempoComida.ALMUERZO)
-    receta = plan.agregar_receta(2, TipoTiempoComida.ALMUERZO, "Sopa", "d", "Hervir", Decimal("300"), "ml")
+    receta = plan.agregar_receta(
+        2, TipoTiempoComida.ALMUERZO, "Sopa", "d", "Hervir", Decimal("300"), "ml"
+    )
     fila = PlanNutricionalORM(
         id=plan.id,
         paciente_id=plan.paciente_id,
@@ -68,13 +73,17 @@ def test_un_plan_con_su_jerarquia_pasa_al_orm_y_vuelve_al_dominio_sin_perder_dat
     assert reconstruido.fecha_modificacion == MODIFICACION
 
 
-def test_una_plantilla_con_su_jerarquia_pasa_al_orm_y_vuelve_al_dominio(construir_plantilla):
+def test_una_plantilla_con_su_jerarquia_pasa_al_orm_y_vuelve_al_dominio(
+    construir_plantilla,
+):
     # Arrange
     plantilla = construir_plantilla()
     plantilla.agregar_dia(1)
     plantilla.agregar_tiempo_comida(1, TipoTiempoComida.CENA)
     receta_catalogo_id = uuid4()
-    plantilla.agregar_receta(1, TipoTiempoComida.CENA, receta_catalogo_id, Decimal("150"), "g")
+    plantilla.agregar_receta(
+        1, TipoTiempoComida.CENA, receta_catalogo_id, Decimal("150"), "g"
+    )
     fila = PlantillaPlanORM(
         id=plantilla.id,
         nombre=plantilla.nombre,

@@ -49,7 +49,9 @@ def codigo_efectivo(archivo: Path) -> str:
 
     lineas_de_docstring: set[int] = set()
     for nodo in ast.walk(ast.parse(fuente)):
-        if not isinstance(nodo, ast.Module | ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+        if not isinstance(
+            nodo, ast.Module | ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+        ):
             continue
         primero = nodo.body[0] if nodo.body else None
         if (
@@ -80,6 +82,7 @@ def test_hay_archivos_de_test_que_revisar():
 # ---------------------------------------------------------------------------
 # Regla 1 — cero mocks
 # ---------------------------------------------------------------------------
+
 
 def test_ninguna_prueba_de_integracion_usa_mocks():
     """Si hay un mock, no es una prueba de integración: es una unitaria mal
@@ -123,12 +126,15 @@ def test_las_pruebas_de_integracion_no_usan_las_fixtures_de_las_unitarias():
     ]
 
     # Assert
-    assert not infractores, f"Fixtures de unitarias usadas en integración: {infractores}"
+    assert not infractores, (
+        f"Fixtures de unitarias usadas en integración: {infractores}"
+    )
 
 
 # ---------------------------------------------------------------------------
 # Regla 2 — no ensuciar ni destruir la base de datos
 # ---------------------------------------------------------------------------
+
 
 def test_ninguna_prueba_borra_datos_de_la_base():
     """El aislamiento lo da el rollback de la transacción, no un borrado.
@@ -191,6 +197,7 @@ def test_el_conftest_omite_las_pruebas_si_no_hay_base_de_datos():
 # Regla 3 — convenciones de escritura
 # ---------------------------------------------------------------------------
 
+
 def test_todos_los_archivos_llevan_el_marcador_integration():
     """Es lo que permite `uv run pytest -m integration` y lo que documenta que
     ese archivo necesita PostgreSQL."""
@@ -198,7 +205,8 @@ def test_todos_los_archivos_llevan_el_marcador_integration():
     sin_marcador = [
         archivo.name
         for archivo in archivos_de_test()
-        if "pytestmark = pytest.mark.integration" not in archivo.read_text(encoding="utf-8")
+        if "pytestmark = pytest.mark.integration"
+        not in archivo.read_text(encoding="utf-8")
     ]
 
     # Assert

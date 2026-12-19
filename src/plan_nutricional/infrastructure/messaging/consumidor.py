@@ -22,6 +22,7 @@ ya existe declarada sin argumentos (versiones anteriores), la nueva declaración
 PRECONDITION_FAILED: en desarrollo hay que borrar esa cola una vez (desde la consola de
 administración) para que el servicio la vuelva a crear con la dead letter.
 """
+
 import asyncio
 import enum
 import hashlib
@@ -104,7 +105,9 @@ class ConsumidorEventos:
         # connect_robust reconecta solo y restaura cola y consumidor si la conexión se cae.
         while True:
             try:
-                self._conexion = await aio_pika.connect_robust(self._rabbitmq_url, timeout=5)
+                self._conexion = await aio_pika.connect_robust(
+                    self._rabbitmq_url, timeout=5
+                )
                 break
             except Exception as error:
                 logger.warning("RabbitMQ no disponible (%s); reintento en 5 s", error)
@@ -113,7 +116,9 @@ class ConsumidorEventos:
         await canal.set_qos(prefetch_count=10)
         cola = await self._declarar_topologia(canal)
         await cola.consume(self._al_recibir)
-        logger.info("Consumiendo %s ← %s", self._cola_nombre, ", ".join(self._manejadores))
+        logger.info(
+            "Consumiendo %s ← %s", self._cola_nombre, ", ".join(self._manejadores)
+        )
 
     async def _declarar_topologia(self, canal):
         """M2: DLX + `<cola>.dlq`, y la cola principal desviando sus rechazos a la DLX."""
@@ -144,11 +149,16 @@ class ConsumidorEventos:
         with establecer(_correlacion(mensaje.correlation_id, id_mensaje)):
             await self._confirmar(mensaje, routing_key)
 
-    async def _confirmar(self, mensaje: AbstractIncomingMessage, routing_key: str) -> None:
+    async def _confirmar(
+        self, mensaje: AbstractIncomingMessage, routing_key: str
+    ) -> None:
         error: Exception | None = None
         try:
             await self.procesar(
-                routing_key, mensaje.body, mensaje.message_id, correlation_id=mensaje.correlation_id
+                routing_key,
+                mensaje.body,
+                mensaje.message_id,
+                correlation_id=mensaje.correlation_id,
             )
         except Exception as fallo:  # noqa: BLE001 — la clasificación la hace `decidir`
             error = fallo
@@ -211,8 +221,12 @@ class ConsumidorEventos:
                 try:
                     await manejador(session, payload)
                 except (KeyError, TypeError, ValueError) as error:
-                    raise MensajeInvalidoError(f"Contrato incumplido: {error!r}") from error
-                session.add(EventoProcesadoORM(message_id=id_mensaje, routing_key=routing_key))
+                    raise MensajeInvalidoError(
+                        f"Contrato incumplido: {error!r}"
+                    ) from error
+                session.add(
+                    EventoProcesadoORM(message_id=id_mensaje, routing_key=routing_key)
+                )
         except IntegrityError as error:
             # Solo el choque con el inbox es "ya procesado" (mismo criterio que ms-catering).
             # Cualquier otra restricción se propaga: fallo transitorio, un reintento —que ya
