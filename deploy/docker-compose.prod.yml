@@ -5,7 +5,16 @@
 # se descarga de Docker Hub la imagen que publicó GitHub Actions (IMAGE:TAG).
 #
 # Orden de arranque: base de datos sana → migración (alembic upgrade head, termina) → API.
+# Monitoreo: Dozzle muestra en el navegador los logs en vivo de todos los contenedores (puerto DOZZLE_PORT,
+# 8080 por defecto) con login; deploy/deploy.sh crea su usuario en ~/ms-plan-nutricional/dozzle/users.yml.
 name: ms-plan-nutricional
+
+# Todos los servicios rotan sus logs (3 archivos de 10 MB): sin esto crecen sin límite en el disco de la EC2.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   plan_nutricional_db:
@@ -23,6 +32,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    logging: *logging
     networks: [nurtricenter_net]
 
   plan_nutricional_migrate:
@@ -36,6 +46,7 @@ services:
     depends_on:
       plan_nutricional_db:
         condition: service_healthy
+    logging: *logging
     networks: [nurtricenter_net]
 
   plan_nutricional_api:
@@ -66,7 +77,32 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+    logging: *logging
     networks: [nurtricenter_net]
+
+  # Monitoreo de producción: visor web de los logs de Docker (solo lectura: sin acciones ni shell).
+  dozzle:
+    image: amir20/dozzle:v11
+    container_name: plan_nutricional_dozzle
+    restart: unless-stopped
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_ENABLE_SHELL: "false"
+      DOZZLE_NO_ANALYTICS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ../dozzle:/data
+    ports:
+      - "${DOZZLE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    mem_limit: 128m
+    logging: *logging
 
 volumes:
   plan_nutricional_postgres_data:
