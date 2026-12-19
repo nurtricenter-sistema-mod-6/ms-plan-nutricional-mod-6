@@ -1,0 +1,5 @@
+# Commits de solo formato que git blame debe ignorar:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: aplicar ruff format a todo el repositorio
+129459edede1c1b94859d0e1aafb8b8542b74cfd
