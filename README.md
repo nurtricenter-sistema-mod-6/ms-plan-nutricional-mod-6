@@ -138,7 +138,7 @@ uv run pytest -q                     # suite completa: integración contra Postg
 
 | Etapa | Dónde | Cuándo | Qué hace |
 |---|---|---|---|
-| Pre-commit | `.husky/pre-commit` + `package.json` | cada `git commit` | `ruff format` + `ruff check --fix` sobre los `*.py` en staging y `pytest tests/unit`; si un test falla, no hay commit |
+| Pre-commit | `.husky/pre-commit` + `package.json` | cada `git commit` | `ruff check --fix` y luego `ruff format` sobre los `*.py` en staging y `pytest tests/unit`; si un test falla, no hay commit |
 | Build | `.github/workflows/build.yml` | pull request a `main`/`develop` (abierto, commits nuevos, reabierto o review solicitado) | `uv sync --locked` → compilación (`compileall` + `uv build`) → `ruff format --check` + `ruff check` → `pytest tests/unit --cov` → SonarCloud con cobertura |
 | Release, job `build` | `.github/workflows/release.yml` | push a `main` (merge de un PR) | Compilación y tests; publica la imagen en Docker Hub (`ms-plan-nutricional-mod-6:latest` y `:<sha>`) |
 | Release, job `release` | `release.yml` (`needs: build`) | después de `build` | Por SSH copia `deploy/` a la EC2, ejecuta `deploy/deploy.sh <sha> <imagen>` y deja los últimos logs de la API en el resumen del run |
