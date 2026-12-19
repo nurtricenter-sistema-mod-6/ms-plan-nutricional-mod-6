@@ -49,7 +49,8 @@ async def _broker_disponible(url: str) -> bool:
 
 @router.get("/health")
 async def health(
-    session: AsyncSession = Depends(get_db_session, scope="function"),
+    # Sonar python:S930 es un falso positivo: Depends acepta scope desde FastAPI 0.121.
+    session: AsyncSession = Depends(get_db_session, scope="function"),  # NOSONAR
 ) -> JSONResponse:
     componentes = [("baseDeDatos", await _base_disponible(session))]
     if settings.rabbitmq_url:

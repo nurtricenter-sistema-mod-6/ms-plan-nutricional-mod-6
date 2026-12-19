@@ -84,7 +84,8 @@ _solo_personal = [
 
 
 async def _get_repo(
-    session: AsyncSession = Depends(get_db_session, scope="function"),
+    # Sonar python:S930 es un falso positivo: Depends acepta scope desde FastAPI 0.121.
+    session: AsyncSession = Depends(get_db_session, scope="function"),  # NOSONAR
 ) -> PlanNutricionalRepository:
     return PlanNutricionalRepositoryImpl(session)
 

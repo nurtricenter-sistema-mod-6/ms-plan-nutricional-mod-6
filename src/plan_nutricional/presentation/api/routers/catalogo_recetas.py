@@ -36,7 +36,8 @@ router = APIRouter(prefix="/catalogo-recetas", tags=["catalogo-recetas"])
 
 
 async def _get_repo(
-    session: AsyncSession = Depends(get_db_session, scope="function"),
+    # Sonar python:S930 es un falso positivo: Depends acepta scope desde FastAPI 0.121.
+    session: AsyncSession = Depends(get_db_session, scope="function"),  # NOSONAR
 ) -> RecetaCatalogoRepository:
     return RecetaCatalogoRepositoryImpl(session)
 
