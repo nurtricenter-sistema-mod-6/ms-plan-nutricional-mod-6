@@ -51,33 +51,46 @@ Linter y hook de git (Husky + lint-staged):
 
 ```bash
 npm install                                          # una vez tras clonar: el script `prepare` instala los hooks de Husky
+uv run ruff format .                                 # formateador (lo mismo que aplica el hook; el CI lo verifica con --check)
 uv run ruff check .                                  # linter (lo mismo que ejecuta el hook y el CI)
 npx lint-staged                                      # ejecutar a mano el hook sobre lo que está en staging
 ```
 
-Flujo del commit: `git commit` → `.husky/pre-commit` → `npx lint-staged` → `uv run ruff check --fix` sobre los
-`*.py` en staging (config en `package.json`). Lo autocorregible se corrige y se re-agrega; si queda un error
-(p. ej. `F821`), el commit se aborta. El `package.json` de la raíz es **solo tooling**.
+Flujo del commit: `git commit` → `.husky/pre-commit` → `npx lint-staged` → `uv run ruff format` y
+`uv run ruff check --fix` sobre los `*.py` en staging (config en `package.json`) → `uv run pytest tests/unit -q -x`.
+Lo autocorregible se corrige y se re-agrega; si queda un error de lint (p. ej. `F821`) o falla un test unitario,
+el commit se aborta. El `package.json` de la raíz es **solo tooling**.
 
 Ruff usa un `select` explícito en `pyproject.toml` (`E4`, `E7`, `E9`, `F`, `W191`, `E101`) para que el
 resultado no cambie con la versión de ruff. `W191`/`E101` fuerzan indentación con **espacios** (PEP 8),
-igual que `.editorconfig`. No hay formateador: `ruff format` reescribiría buena parte del código (si se adopta, en un commit `style:` aparte).
+igual que `.editorconfig`. El formateo masivo con `ruff format` está en un commit `style:` aislado, listado en
+`.git-blame-ignore-revs` (GitHub lo respeta solo; en local: `git config blame.ignoreRevsFile .git-blame-ignore-revs`).
 
 ## CI y calidad
 
-- **GitHub Actions** (`.github/workflows/ci.yml`): en push y PR a `main`/`develop`, job `build`: `uv sync --locked` → `compileall` → `ruff check` →
-  `pytest tests/unit --cov --cov-report=xml:coverage.xml` → SonarCloud. Solo en push a `main`: job `docker` (publica
-  `<DOCKERHUB_USERNAME>/ms-plan-nutricional-mod-6:latest` y `:<sha>`) y job `deploy` (SSH a la EC2 → `deploy/deploy.sh <sha> <imagen>`).
+- **Build** (`.github/workflows/build.yml`): **solo** en pull requests a `main`/`develop` (tipos `opened`, `synchronize`,
+  `reopened`, `review_requested`). Un job: `uv sync --locked` → `compileall` + `uv build` → `ruff format --check` →
+  `ruff check` → `pytest tests/unit --cov --cov-report=xml:coverage.xml` → SonarCloud.
+- **Release** (`.github/workflows/release.yml`): **solo** en push a `main`. Dos jobs: `build` (compilación, ruff, tests
+  y publica `<DOCKERHUB_USERNAME>/ms-plan-nutricional-mod-6:latest` y `:<sha>`) y `release` (`needs: build`; SSH a la
+  EC2 → `deploy/deploy.sh <sha> <imagen>` y los últimos logs de la API en el resumen del run).
 - **Despliegue** (`deploy/`): `setup-server.sh` prepara la EC2 una vez; `docker-compose.prod.yml` levanta PostgreSQL →
-  `alembic upgrade head` → API. Secrets: `SONAR_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`.
+  `alembic upgrade head` → API + **Dozzle** (monitoreo: logs en vivo en el puerto 8080, usuario `admin`, contraseña
+  en `DOZZLE_PASSWORD` del `.env` del servidor, que `deploy.sh` genera la primera vez). Todos los servicios rotan
+  logs (`json-file`, 3 × 10 MB). `deploy/logs.sh [servicio]` sigue los logs por terminal.
+  Secrets: `SONAR_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`.
   La imagen es `ms-plan-nutricional-mod-6` (no `ms-plan-nutricional`) para no pisar el `:latest` del repositorio del Módulo 5.
+- **Ramas**: `main` y `develop` protegidas por un ruleset de GitHub (PR obligatorio con el check de Build, sin force push
+  ni borrado). Flujo: `feature/*` → PR a `develop` → PR `develop → main` → Release.
 - **SonarCloud** (`sonar-project.properties`): org `nurtricenter-sistema-mod-6`, projectKey `nurtricenter-sistema-mod-6_ms-plan-nutricional-mod-6`.
   Requiere el secret `SONAR_TOKEN` en GitHub y **Automatic Analysis desactivado** en SonarCloud (si no, el scan del CI falla).
 - Para configurar o diagnosticar hooks/CI/Sonar, carga la skill `ci-quality-plan-nutricional`.
 
 Trampas:
 - **Husky fija `core.hooksPath=.husky/_`**: `.pre-commit-config.yaml` ya no se ejecuta. No corras `pre-commit install`: chocaría con Husky.
-- El hook corre en Git Bash: `uv` y `npx` deben estar en el PATH.
+- El hook corre en Git Bash: `uv` y `npx` deben estar en el PATH. Sin `npm install` en el clon, `core.hooksPath` queda
+  vacío y el commit pasa **sin** hook.
+- La EC2 no tiene Elastic IP: al encenderla cambia la IP pública y hay que actualizar el secret `SSH_HOST`.
 - `coverage.xml` (CI) está en `.gitignore`; la evidencia versionada sigue siendo `coverage-unit.xml`.
 
 ## Trampas del entorno
