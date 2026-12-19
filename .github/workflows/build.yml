@@ -1,0 +1,61 @@
+# Build (integración continua) de ms-plan-nutricional.
+# Solo se ejecuta en pull requests hacia main o develop: al abrirlos, al subir commits nuevos,
+# al reabrirlos y cuando se solicita un review. Nunca en push directo (eso es release.yml).
+#   1. instala dependencias con uv (lockfile congelado)
+#   2. compila las fuentes (compileall) y empaqueta el proyecto (uv build)
+#   3. formato y linter (ruff format --check + ruff check, lo mismo que fuerza el hook de Husky)
+#   4. pruebas unitarias + cobertura (umbral 80 % en pyproject.toml)
+#   5. análisis estático y cobertura en SonarCloud (importa coverage.xml)
+name: Build
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, review_requested]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compilación, tests y SonarCloud
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # SonarCloud necesita el historial completo (blame / código nuevo)
+
+      - name: Instalar uv + Python 3.12
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Compilar las fuentes
+        run: |
+          uv run python -m compileall -q src
+          uv build
+
+      - name: Formato (ruff format)
+        run: uv run ruff format --check .
+
+      - name: Lint (ruff check)
+        run: uv run ruff check . --output-format=github
+
+      - name: Pruebas unitarias + cobertura
+        run: uv run pytest tests/unit --cov --cov-report=xml:coverage.xml --cov-report=term
+
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
