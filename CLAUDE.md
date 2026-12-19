@@ -56,8 +56,8 @@ uv run ruff check .                                  # linter (lo mismo que ejec
 npx lint-staged                                      # ejecutar a mano el hook sobre lo que está en staging
 ```
 
-Flujo del commit: `git commit` → `.husky/pre-commit` → `npx lint-staged` → `uv run ruff format` y
-`uv run ruff check --fix` sobre los `*.py` en staging (config en `package.json`) → `uv run pytest tests/unit -q -x`.
+Flujo del commit: `git commit` → `.husky/pre-commit` → `npx lint-staged` → `uv run ruff check --fix` y
+`uv run ruff format` (en ese orden: un fix puede dejar código sin formatear) sobre los `*.py` en staging (config en `package.json`) → `uv run pytest tests/unit -q -x`.
 Lo autocorregible se corrige y se re-agrega; si queda un error de lint (p. ej. `F821`) o falla un test unitario,
 el commit se aborta. El `package.json` de la raíz es **solo tooling**.
 

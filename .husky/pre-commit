@@ -1,4 +1,4 @@
-# 1. Formatea (ruff format) y corrige el lint (ruff check --fix) de los *.py en staging.
+# 1. Corrige el lint (ruff check --fix) y después formatea (ruff format) los *.py en staging.
 npx lint-staged
 # 2. Ejecuta las pruebas unitarias; si alguna falla, el commit se aborta.
 uv run pytest tests/unit -q -x

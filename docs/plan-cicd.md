@@ -58,7 +58,7 @@ Así queda demostrado todo el ciclo en el video.
 ## Cambios
 
 ### 1. Hooks pre-commit (`.husky/pre-commit`, `package.json`)
-- `lint-staged`: `"*.py": ["uv run ruff format", "uv run ruff check --fix"]`.
+- `lint-staged`: `"*.py": ["uv run ruff check --fix", "uv run ruff format"]`.
 - `.husky/pre-commit`: `npx lint-staged` y luego `uv run pytest tests/unit -q -x`.
 - Commit aparte `style: aplicar ruff format a todo el repositorio` (sin cambios de lógica; verificar con la
   suite unitaria y la cobertura antes y después).
